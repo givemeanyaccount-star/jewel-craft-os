@@ -9,6 +9,7 @@ import { reconcile, gramsToTola, ratePerTola, isAdvanceRow } from "@/lib/format"
 import logoAsset from "@/assets/logo.png";
 import { openPrintPreview } from "@/components/PrintPreview";
 import { recordPrintDiagnostic } from "@/lib/printDiagnostics";
+import { footerRateDate } from "@/lib/billRateDate";
 
 
 export const TOLA_IN_GRAMS = 11.664;
@@ -183,15 +184,21 @@ export function PrintDocument({ kind, doc, items, payments = [], keptOnOrder = 0
     .map((r, i) => ({ sn: i + 1, d: r.inventory_item_id ? itemInfo[r.inventory_item_id]?.description : undefined }))
     .filter((x) => x.d && x.d.length > DESC_INLINE_MAX);
 
+  // Footer gold rate follows the order date when the bill was priced at the order-date rate.
+  const rateDate = footerRateDate(doc as any);
   useEffect(() => {
-    supabase.from("metal_rates").select("rate_per_gram, purity")
-      .eq("metal", "gold").order("effective_date", { ascending: false }).limit(12)
+    let live = true;
+    supabase.from("metal_rates").select("rate_per_gram, purity, effective_date")
+      .eq("metal", "gold").lte("effective_date", rateDate)
+      .order("effective_date", { ascending: false }).limit(12)
       .then(({ data }) => {
+        if (!live) return;
         const fine = (data ?? []).find((r: any) => /24|fine/i.test(r.purity ?? ""));
         const row = fine ?? (data ?? [])[0];
-        if (row) setTolaRate(Number(row.rate_per_gram) * TOLA_IN_GRAMS);
+        setTolaRate(row ? Number(row.rate_per_gram) * TOLA_IN_GRAMS : null);
       });
-  }, []);
+    return () => { live = false; };
+  }, [rateDate]);
 
   // Latest fine (pure) rate per metal, used for the trade-in equivalent weight.
   useEffect(() => { fetchLatestFineRates().then(setFineRates); }, []);
@@ -569,7 +576,7 @@ export function PrintDocument({ kind, doc, items, payments = [], keptOnOrder = 0
         </div>
         <div style={{ fontSize: "8.5px", color: "#777", padding: "4px 14px 6px" }}>
           ({toNepaliDigits(1)} तोला = {toNepaliDigits(TOLA_IN_GRAMS.toFixed(3))} ग्राम)
-          {tolaRate ? ` · 24 क्यारेट 1 तोला सुनको मुल्य: ${Math.round(tolaRate).toLocaleString("en-IN")}` : ""}
+          {tolaRate ? ` · 24 क्यारेट 1 तोला सुनको मुल्य (${toBS(rateDate)}): ${Math.round(tolaRate).toLocaleString("en-IN")}` : ""}
         </div>
         </div>
       </div>
