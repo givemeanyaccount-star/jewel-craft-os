@@ -240,8 +240,10 @@ export function PrintDocument({ kind, doc, items, payments = [], keptOnOrder = 0
 
 
 
+  // Full value of the metal brought in, including any part handed back as a refund.
+  const oldMetalValue = rec.oldMetalValue;
   const oldGoldEq = oldGold > 0
-    ? fineEquivalentNote(oldGold, billFineRate(items, tradeMetal, fineRates), tradeMetal)
+    ? fineEquivalentNote(oldMetalValue, billFineRate(items, tradeMetal, fineRates), tradeMetal)
     : null;
 
 
@@ -455,7 +457,7 @@ export function PrintDocument({ kind, doc, items, payments = [], keptOnOrder = 0
                     <tr>
                       <td style={{ border: bd, padding: "3px 6px" }}>Old Metal</td>
                       <td style={{ border: bd, padding: "3px 6px", textAlign: "right" }}>
-                        {n2(oldGold)}
+                        {n2(oldMetalValue)}
                         {oldGoldEq && <div style={{ fontSize: "8px", color: "#777" }}>{oldGoldEq}</div>}
                       </td>
                     </tr>
@@ -486,7 +488,7 @@ export function PrintDocument({ kind, doc, items, payments = [], keptOnOrder = 0
                   {rec.refundRows.map(([method, amt]) => (
                     <tr key={`refund-${method}`}>
                       <td style={{ border: bd, padding: "3px 6px" }}>
-                        Less: Refund Issued ({PAYMENT_LABEL[method] ?? method})
+                        Less: Returned to Customer ({PAYMENT_LABEL[method] ?? method})
                       </td>
                       <td style={{ border: bd, padding: "3px 6px", textAlign: "right" }}>({n2(amt)})</td>
                     </tr>
@@ -543,7 +545,7 @@ export function PrintDocument({ kind, doc, items, payments = [], keptOnOrder = 0
             {tot("Discount", n2(discount))}
             {tot("Total", n2(afterDiscount), { borderBottom: bd })}
             {tot("Non Taxable Amt", n2(stones))}
-            {tot("Customer Old Metal", n2(oldGold))}
+            {tot("Customer Old Metal", n2(oldMetalValue))}
             {oldGoldEq && (
               <div style={{ padding: "0 8px 3px", fontSize: "8.5px", color: "#777", textAlign: "right" }}>{oldGoldEq}</div>
             )}
@@ -555,7 +557,7 @@ export function PrintDocument({ kind, doc, items, payments = [], keptOnOrder = 0
             {tot("Net Total", n2(netTotal), { fontWeight: "bold", fontSize: "13px", borderTop: bd, borderBottom: bd })}
             {advanceReceived > 0 && tot("Less: Advance Paid", n2(advanceReceived))}
             {tot("Net Payable", n2(netPayable), { fontWeight: "bold", fontSize: "13px", borderBottom: bd })}
-            {refundPaid > 0 && tot("Refund to Customer", n2(refundPaid), { fontWeight: "bold" })}
+            {refundPaid > 0 && tot("Return to Customer", n2(refundPaid), { fontWeight: "bold" })}
             {rec.changeReturned > 0 && tot("Change Returned", n2(rec.changeReturned))}
 
 

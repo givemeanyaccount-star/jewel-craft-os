@@ -539,3 +539,38 @@ describe("exact round-off solving", () => {
     expect(computeInvoiceTaxes({ ...opts, roundOff: 0 })).toEqual(computeInvoiceTaxes(opts));
   });
 });
+
+describe("old metal worth more than the bill", () => {
+  it("shows the full metal value and the amount returned", () => {
+    const tax = computeInvoiceTaxes({ subtotal: 100000, stonesTotal: 0, discount: 0, oldGoldCredit: 150000, ...SETTINGS });
+    const back = tax.creditUnused;
+    const rec = reconcile({
+      total: tax.total, oldGoldCredit: tax.creditApplied, vat: tax.vat, sdTax: tax.sdTax, balanceDue: 0,
+      payments: [{ method: "cash", amount: -back, reference: "REFUND", notes: "Refund of excess old metal on invoice INV-1" }],
+    });
+    expect(rec.oldMetalValue).toBe(150000);
+    expect(rec.refundPaid).toBe(back);
+    expect(rec.totalReceived).toBe(tax.grossTotal);
+    expect(rec.netPayable).toBe(0);
+  });
+
+  it("keeps a refunded advance out of the metal value", () => {
+    const rec = reconcile({
+      total: 0, oldGoldCredit: 100000, balanceDue: 0,
+      payments: [
+        { method: "cash", amount: 20000, order_id: "o1" },
+        { method: "cash", amount: -70000, reference: "REFUND", notes: "Refund of excess old metal and advance on invoice INV-1" },
+      ],
+    });
+    expect(rec.oldMetalValue).toBe(150000);
+    expect(rec.totalReceived).toBe(100000);
+  });
+
+  it("leaves a later sales-return refund out of the metal value", () => {
+    const rec = reconcile({
+      total: 50000, oldGoldCredit: 30000, balanceDue: 0,
+      payments: [{ method: "cash", amount: 50000 }, { method: "cash", amount: -10000, reference: "REFUND", notes: "Refund on return" }],
+    });
+    expect(rec.oldMetalValue).toBe(30000);
+  });
+});

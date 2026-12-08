@@ -965,8 +965,13 @@ function PosScreen({ reload }: { reload: () => void }) {
       amount_paid: paid, balance_due: balance, notes: notes || null,
       order_date: orderDate || null, rate_basis: rateBasis, issued_at: issued, created_at: now,
     };
-    const pays: any[] = payments.filter((p) => Number(p.amount) > 0)
-      .map((p) => ({ amount: Number(p.amount), method: p.method, paid_at: now }));
+    // Mirror checkout row for row, so the preview and the posted bill print the same payment box.
+    const tendered = payments.filter((p) => Number(p.amount) > 0);
+    const pays: any[] = tendered.map((p) => (p.method === "advance"
+      ? { amount: Number(p.amount), method: "cash", reference: "ADVANCE",
+          paid_at: new Date(`${p.paid_on || todayISO()}T12:00:00+05:45`).toISOString(),
+          notes: `Advance paid on ${p.paid_on || todayISO()}` }
+      : { amount: Number(p.amount), method: p.method, paid_at: now }));
     if (advanceConsumed > 0.004) {
       // Mirror checkout: advances are used oldest first, each keeping its paid date.
       let left = advanceConsumed;
@@ -982,12 +987,22 @@ function PosScreen({ reload }: { reload: () => void }) {
         ...(order ? { order_id: order.id } : { reference: CUSTOMER_ADVANCE_REF }) });
       pays.unshift(...advRows);
     }
+    if (refund > 0.004) {
+      const reason = oldMetalSurplus > 0.004 && refundFromAdvance > 0.004
+        ? "excess old metal and advance"
+        : oldMetalSurplus > 0.004 ? "excess old metal" : "excess advance";
+      pays.push({ amount: round2(-refund), method: refundMethod, reference: "REFUND",
+        notes: `${REFUND_NOTE} of ${reason}`, paid_at: now });
+    }
     if (changeReturned > 0.004) {
-      pays.push({ amount: -changeReturned, method: "cash", notes: CHANGE_NOTE, reference: "CHANGE", paid_at: now });
+      const biggest = [...tendered].sort((a, b) => Number(b.amount) - Number(a.amount))[0];
+      pays.push({ amount: -changeReturned, method: biggest?.method ?? payments[0]?.method ?? "cash",
+        notes: CHANGE_NOTE, reference: "CHANGE", paid_at: now });
     }
     return { doc, items: cart.map((r) => ({ ...r })), payments: pays, keptOnOrder: order ? advanceKept : 0 };
   }, [customers, customerId, canBackdate, issueDate, subtotal, stonesTotal, settings, tax, discount, roundOff,
-      paid, balance, notes, orderDate, rateBasis, payments, order, advanceConsumed, changeReturned, cart, advanceKept, advanceList]);
+      paid, balance, notes, orderDate, rateBasis, payments, order, advanceConsumed, changeReturned, cart, advanceKept, advanceList,
+      refund, oldMetalSurplus, refundFromAdvance, refundMethod]);
 
   // ---- Park & queue ----------------------------------------------------------
   // Nothing here touches the database, so no invoice number is reserved while a

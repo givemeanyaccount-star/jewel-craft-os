@@ -206,7 +206,8 @@ export default function InvoiceDetail() {
               {Number(inv.vat_amount) > 0 && <Row label={`VAT ${inv.vat_rate}% (stones only)`} value={npr(inv.vat_amount)} />}
               {Number(inv.sd_tax) > 0 && <Row label={`SD tax ${inv.sd_tax_rate}% (gold + making − old metal)`} value={npr(inv.sd_tax)} />}
               {Number(inv.luxury_tax) > 0 && <Row label={`Luxury tax ${inv.luxury_tax_rate}% (gold + making − old metal)`} value={npr(inv.luxury_tax)} />}
-              <Row label="Old metal credit" value={`- ${npr(inv.old_gold_credit)}`} />
+              {rec.oldMetalSurplus > 0 && <Row label="Old metal brought (full value)" value={npr(rec.oldMetalValue)} />}
+              <Row label={rec.oldMetalSurplus > 0 ? "Old metal used on this bill" : "Old metal credit"} value={`- ${npr(inv.old_gold_credit)}`} />
               {oldGoldEq && <div className="text-right text-xs text-muted-foreground">{oldGoldEq}</div>}
 
               {rec.roundOff !== 0 && (
@@ -221,7 +222,7 @@ export default function InvoiceDetail() {
                   </div>
                 </>
               )}
-              {refundPaid > 0 && <Row label="Refund paid to customer" value={`- ${npr(refundPaid)}`} />}
+              {refundPaid > 0 && <Row label="Returned to customer" value={`- ${npr(refundPaid)}`} />}
               {rec.changeReturned > 0 && <Row label="Change returned" value={`- ${npr(rec.changeReturned)}`} />}
 
               {rec.keptOnOrder > 0 && <Row label="Advance kept on order" value={npr(rec.keptOnOrder)} />}

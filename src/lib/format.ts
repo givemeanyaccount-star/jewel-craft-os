@@ -164,6 +164,26 @@ export function changeReturnedFromPayments(payments: PayRow[] = []): number {
 }
 
 
+/** Text the checkout writes on a refund row when old metal was worth more than the bill. */
+export const OLD_METAL_REFUND_TAG = "excess old metal";
+
+/**
+ * Old metal value handed back because the metal was worth more than the bill.
+ * The invoice stores only the part of the credit it absorbed, so the rest is read
+ * from the checkout refund rows; any advance excess refunded in the same row is taken off.
+ */
+export function oldMetalSurplusFromPayments(
+  payments: PayRow[] = [], oldGoldApplied = 0, total = 0, advanceApplied = 0,
+): number {
+  if (!(oldGoldApplied > 0)) return 0;
+  const refunded = payments
+    .filter((p) => classifyPayment(p) === "refund" && String(p?.notes ?? "").includes(OLD_METAL_REFUND_TAG))
+    .reduce((s, p) => s - (Number(p?.amount ?? 0) || 0), 0);
+  if (refunded <= 0) return 0;
+  const advanceExcess = Math.max(0, (Number(advanceApplied) || 0) - (Number(total) || 0));
+  return round2(Math.max(0, refunded - advanceExcess));
+}
+
 /**
  * One reconciliation of a bill's money, shared by the invoice screen and the printed
  * bill so both always show identical figures.
@@ -185,6 +205,10 @@ export interface ReconcileInput {
 
 export interface Reconciliation {
   oldGold: number;
+  /** Old metal value the bill could not absorb and that was handed back. */
+  oldMetalSurplus: number;
+  /** Full value of the old metal the customer brought (applied part + surplus handed back). */
+  oldMetalValue: number;
   advanceApplied: number;
   modeRows: Array<[string, number]>;
   /** Mode-wise payouts: refunds and change, per payment method (positive amounts). */
@@ -229,13 +253,15 @@ export function reconcile(input: ReconcileInput): Reconciliation {
 
   const total = Number(input.total ?? 0) || 0;
   const netPayable = netPayableOf(total, advanceApplied);
-  const totalReceived = round2(oldGold + advanceApplied + atSaleTotal - refundPaid - changeReturned);
+  const oldMetalSurplus = oldMetalSurplusFromPayments(payments, oldGold, total, advanceApplied);
+  const oldMetalValue = round2(oldGold + oldMetalSurplus);
+  const totalReceived = round2(oldMetalValue + advanceApplied + atSaleTotal - refundPaid - changeReturned);
   const balanceDue = round2(Math.max(0, input.balanceDue != null
     ? Number(input.balanceDue) || 0
     : netPayable - atSaleTotal + changeReturned));
 
   return {
-    oldGold, advanceApplied, modeRows, refundRows, changeRows, atSaleTotal, refundPaid, changeReturned,
+    oldGold, oldMetalSurplus, oldMetalValue, advanceApplied, modeRows, refundRows, changeRows, atSaleTotal, refundPaid, changeReturned,
     keptOnOrder: round2(Math.max(0, Number(input.keptOnOrder ?? 0) || 0)),
     taxes: round2((Number(input.vat ?? 0) || 0) + (Number(input.sdTax ?? 0) || 0)),
     roundOff: round2(Number(input.roundOff ?? 0) || 0),
