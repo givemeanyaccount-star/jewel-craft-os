@@ -1,14 +1,11 @@
 import { ReactNode, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import {
-  LogOut, Menu, Home, ChevronDown, Plus, LayoutDashboard, Receipt, Layers, Package,
-  ClipboardList, Wrench, ShoppingCart, FileText,
+  LogOut, Menu, Home, ChevronDown, LayoutDashboard, Receipt, Layers, Package,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import logoUrl from "@/assets/logo.png";
 import { usePermission } from "@/hooks/usePermission";
@@ -96,34 +93,6 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-const NEW_ACTIONS = [
-  { to: "/pos", label: "New sale", icon: Receipt, permission: "pos_create_sale" },
-  { to: "/orders", label: "New order", icon: ClipboardList, permission: "order_view" },
-  { to: "/repairs", label: "New repair", icon: Wrench, permission: "repair_manage" },
-  { to: "/purchases", label: "New purchase", icon: ShoppingCart, permission: "purchase_manage" },
-  { to: "/quotations", label: "New quotation", icon: FileText, permission: "quotation_create_edit" },
-] as const;
-
-function NewMenu() {
-  const { hasPermission } = usePermission();
-  const list = NEW_ACTIONS.filter((a) => hasPermission(a.permission));
-  if (!list.length) return null;
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button size="sm" className="h-8 gap-1"><Plus className="h-4 w-4" /><span className="hidden sm:inline">New</span></Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {list.map((a) => (
-          <DropdownMenuItem key={a.label} asChild>
-            <Link to={a.to}><a.icon className="mr-2 h-4 w-4" />{a.label}</Link>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 function BottomNav({ onMore }: { onMore: () => void }) {
   const { hasPermission } = usePermission();
   const badges = useNavBadges();
@@ -149,7 +118,8 @@ function BottomNav({ onMore }: { onMore: () => void }) {
   );
 }
 
-export function AppLayout({ children, title, actions }: { children: ReactNode; title?: string; actions?: ReactNode }) {
+/** `onDashboard` lets a page with unsaved work ask before the Dashboard button leaves. */
+export function AppLayout({ children, title, actions, onDashboard }: { children: ReactNode; title?: string; actions?: ReactNode; onDashboard?: () => void }) {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const current = NAV_SECTIONS.flatMap((s) => s.items).find((n) => n.to === location.pathname);
@@ -171,16 +141,6 @@ export function AppLayout({ children, title, actions }: { children: ReactNode; t
               <SidebarContent onNavigate={() => setMenuOpen(false)} />
             </SheetContent>
           </Sheet>
-          {!isHome && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button asChild variant="ghost" size="icon" className="hidden h-8 w-8 text-muted-foreground hover:text-foreground sm:inline-flex">
-                  <Link to="/" aria-label="Go to dashboard"><Home className="h-4 w-4" /></Link>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">Dashboard · Esc to go back</TooltipContent>
-            </Tooltip>
-          )}
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-semibold">{title ?? current?.label ?? "JewelMaster OS"}</h1>
           </div>
@@ -188,7 +148,15 @@ export function AppLayout({ children, title, actions }: { children: ReactNode; t
           <div className="flex items-center gap-2">
             {actions}
             <CommandPalette />
-            {!isPos && <NewMenu />}
+            {!isHome && (onDashboard ? (
+              <Button variant="outline" size="sm" className="h-8 gap-1" onClick={onDashboard} aria-label="Dashboard">
+                <Home className="h-4 w-4" /><span className="hidden sm:inline">Dashboard</span>
+              </Button>
+            ) : (
+              <Button asChild variant="outline" size="sm" className="h-8 gap-1">
+                <Link to="/" aria-label="Dashboard"><Home className="h-4 w-4" /><span className="hidden sm:inline">Dashboard</span></Link>
+              </Button>
+            ))}
             <ThemeSwitcher className="hidden sm:flex" />
           </div>
         </header>

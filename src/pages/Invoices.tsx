@@ -15,7 +15,7 @@ import { StatStrip } from "@/components/StatStrip";
 import { invoiceTotals } from "@/lib/listTotals";
 const wt = (g: number) => `${g.toFixed(3)} g · ${gramsToTola(g).toFixed(3)} tola`;
 
-import { Search, Plus } from "lucide-react";
+import { Search } from "lucide-react";
 import { usePermission } from "@/hooks/usePermission";
 
 
@@ -61,11 +61,7 @@ export default function Invoices() {
   const totals = useMemo(() => invoiceTotals(filtered), [filtered]);
 
   return (
-    <AppLayout title="Invoices" actions={
-      hasPermission("pos_create_sale") ? (
-        <Button size="sm" asChild><Link to="/pos"><Plus className="mr-1 h-4 w-4" /> New Sale</Link></Button>
-      ) : null
-    }>
+    <AppLayout title="Invoices">
 
       <InvoiceSubNav active="sales" />
       <div className="mb-4 flex flex-wrap gap-2">

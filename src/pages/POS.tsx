@@ -226,6 +226,8 @@ function PosScreen({ reload }: { reload: () => void }) {
   const orderDateInvalid = !!orderDate && orderDate > saleDate;
   const [orderPickerOpen, setOrderPickerOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
+  // Where "leave" goes: back by default, or the dashboard when its button asked.
+  const leaveToHome = useRef(false);
   const [held, setHeld] = useState<SharedHeldBill[]>([]);
   const [heldOpen, setHeldOpen] = useState(false);
 
@@ -920,6 +922,10 @@ function PosScreen({ reload }: { reload: () => void }) {
       refundMethod, quotationId]);
 
   const { leaveViaBack, leaveWith } = useUnsavedGuard(dirty && !saving, () => setLeaveOpen(true));
+  const leaveNow = () => {
+    if (leaveToHome.current) { leaveToHome.current = false; leaveWith(() => nav("/")); }
+    else leaveViaBack();
+  };
 
   /** Wipe the bill back to an empty counter. */
   const resetBill = useCallback(() => {
@@ -1099,7 +1105,9 @@ function PosScreen({ reload }: { reload: () => void }) {
   });
 
   return (
-    <AppLayout title="New Sale (POS)" actions={
+    <AppLayout title="New Sale (POS)"
+      onDashboard={dirty && !saving ? () => { leaveToHome.current = true; setLeaveOpen(true); } : undefined}
+      actions={
       <div className="flex gap-2">
         <Button variant="outline" size="sm" onClick={() => setHoldOpen(true)} disabled={!dirty || saving}>
           <PauseCircle className="mr-1 h-4 w-4" /> Hold bill
@@ -1181,7 +1189,7 @@ function PosScreen({ reload }: { reload: () => void }) {
       </AlertDialog>
 
       {/* Leaving with an unfinished bill */}
-      <AlertDialog open={leaveOpen} onOpenChange={setLeaveOpen}>
+      <AlertDialog open={leaveOpen} onOpenChange={(o) => { setLeaveOpen(o); if (!o) leaveToHome.current = false; }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Leave this sale?</AlertDialogTitle>
@@ -1191,11 +1199,11 @@ function PosScreen({ reload }: { reload: () => void }) {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setLeaveOpen(false)}>Stay here</AlertDialogCancel>
-            <Button variant="outline" onClick={() => { setLeaveOpen(false); leaveViaBack(); }}>
+            <AlertDialogCancel onClick={() => { leaveToHome.current = false; setLeaveOpen(false); }}>Stay here</AlertDialogCancel>
+            <Button variant="outline" onClick={() => { setLeaveOpen(false); leaveNow(); }}>
               Keep bill &amp; leave
             </Button>
-            <AlertDialogAction onClick={() => { resetBill(); setLeaveOpen(false); leaveViaBack(); }}>
+            <AlertDialogAction onClick={() => { resetBill(); setLeaveOpen(false); leaveNow(); }}>
               Cancel bill
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -1213,7 +1221,90 @@ function PosScreen({ reload }: { reload: () => void }) {
           </div>
 
 
-          <Card>
+          <Card id="pos-customer" className="scroll-mt-28">
+            <CardHeader><CardTitle>Customer</CardTitle></CardHeader>
+            <CardContent>
+              {/* Same searchable picker as the rest of the app — a flat list of every
+                  customer is unusable once the book grows. */}
+              <CustomerSelector label="" value={pickedCustomer}
+                onChange={(c) => { setPickedCustomer(c); setCustomerId(c?.id ?? null); if (c) void loadCustomers(); }} />
+              {!customerId && <p className="mt-1.5 text-xs text-destructive">Every sale must be linked to a customer.</p>}
+              {/* Optional on any sale: setting an order date lets the bill be priced
+                  at that day's metal rate instead of today's. */}
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                <div>
+                  <Label className="text-xs">Order date (optional)</Label>
+                  <DateField showToggle value={orderDate} max={saleDate}
+                    aria-invalid={orderDateInvalid}
+                    onChange={(v) => changeOrderDate(v)} />
+                  {orderDateInvalid ? (
+                    <p className="mt-1 text-xs text-destructive">
+                      Order date cannot be after the sale date ({saleDate}).
+                    </p>
+                  ) : order && orderDate && orderDate === order.order_date ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      From order {order.order_no} — set when the order was booked.
+                    </p>
+                  ) : orderDate ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Entered manually — bill can be priced at this date's rate.
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Left blank — bill is priced at today's rate.
+                    </p>
+                  )}
+                </div>
+                {orderDate && (
+                  <div>
+                    <Label className="text-xs">Rate basis</Label>
+                    <Select value={rateBasis} onValueChange={(v) => applyRateBasis(v as any)}>
+                      <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="order">Rate of order date</SelectItem>
+                        <SelectItem value="current">Today's rate</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {rateNotes.length > 0 && (
+                      <div className="mt-1 space-y-0.5 text-[11px]">
+                        {rateNotes.map((n) => (
+                          <p key={n.key} className={n.warn ? "text-destructive" : "text-muted-foreground"}>{n.text}</p>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+              {canBackdate ? (
+                <div className="mt-3 sm:w-1/2">
+                  <Label className="text-xs">Invoice date</Label>
+                  <DateField value={issueDate}
+                    onChange={(v) => setIssueDate(v)} />
+                </div>
+              ) : (
+                <p className="mt-2 text-xs text-muted-foreground">Invoice date {issueDate} · priced at today's rate.</p>
+              )}
+              {order && (
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  Billing custom order <strong>{order.order_no}</strong>
+                  {advanceOldMetal > 0 && <> · old metal advance <strong>{npr(advanceOldMetal)}</strong> — {npr(appliedOldMetalAdv)} credited here</>}
+                  {advance > 0 && <> · cash advance <strong>{npr(advance)}</strong> — {npr(advanceConsumed)} used here</>}
+                  {(advanceKept > 0 || oldMetalKept > 0) && <> · {npr(round2(advanceKept + oldMetalKept))} kept for the remaining pieces</>}
+                </p>
+              )}
+              {!order && (
+                <Button variant="outline" size="sm" className="mt-2" onClick={() => setOrderPickerOpen(true)}>
+                  <ClipboardList className="mr-1 h-4 w-4" /> Bill a custom order
+                </Button>
+              )}
+              {quotationNumber && (
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  Converting quotation <strong>{quotationNumber}</strong> — it will be removed once this sale is completed.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+          <Card id="pos-item-list" className="scroll-mt-28">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
               <CardTitle>Add items</CardTitle>
               <div className="flex items-center gap-2">
@@ -1410,89 +1501,6 @@ function PosScreen({ reload }: { reload: () => void }) {
         </div>
 
         <div id="pos-payment" className="min-w-0 scroll-mt-28 space-y-4 lg:overflow-y-auto lg:pr-1">
-          <Card>
-            <CardHeader><CardTitle>Customer</CardTitle></CardHeader>
-            <CardContent>
-              {/* Same searchable picker as the rest of the app — a flat list of every
-                  customer is unusable once the book grows. */}
-              <CustomerSelector label="" value={pickedCustomer}
-                onChange={(c) => { setPickedCustomer(c); setCustomerId(c?.id ?? null); if (c) void loadCustomers(); }} />
-              {!customerId && <p className="mt-1.5 text-xs text-destructive">Every sale must be linked to a customer.</p>}
-              {/* Optional on any sale: setting an order date lets the bill be priced
-                  at that day's metal rate instead of today's. */}
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                <div>
-                  <Label className="text-xs">Order date (optional)</Label>
-                  <DateField showToggle value={orderDate} max={saleDate}
-                    aria-invalid={orderDateInvalid}
-                    onChange={(v) => changeOrderDate(v)} />
-                  {orderDateInvalid ? (
-                    <p className="mt-1 text-xs text-destructive">
-                      Order date cannot be after the sale date ({saleDate}).
-                    </p>
-                  ) : order && orderDate && orderDate === order.order_date ? (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      From order {order.order_no} — set when the order was booked.
-                    </p>
-                  ) : orderDate ? (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Entered manually — bill can be priced at this date's rate.
-                    </p>
-                  ) : (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Left blank — bill is priced at today's rate.
-                    </p>
-                  )}
-                </div>
-                {orderDate && (
-                  <div>
-                    <Label className="text-xs">Rate basis</Label>
-                    <Select value={rateBasis} onValueChange={(v) => applyRateBasis(v as any)}>
-                      <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="order">Rate of order date</SelectItem>
-                        <SelectItem value="current">Today's rate</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    {rateNotes.length > 0 && (
-                      <div className="mt-1 space-y-0.5 text-[11px]">
-                        {rateNotes.map((n) => (
-                          <p key={n.key} className={n.warn ? "text-destructive" : "text-muted-foreground"}>{n.text}</p>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-              {canBackdate ? (
-                <div className="mt-3 sm:w-1/2">
-                  <Label className="text-xs">Invoice date</Label>
-                  <DateField value={issueDate}
-                    onChange={(v) => setIssueDate(v)} />
-                </div>
-              ) : (
-                <p className="mt-2 text-xs text-muted-foreground">Invoice date {issueDate} · priced at today's rate.</p>
-              )}
-              {order && (
-                <p className="mt-1.5 text-xs text-muted-foreground">
-                  Billing custom order <strong>{order.order_no}</strong>
-                  {advanceOldMetal > 0 && <> · old metal advance <strong>{npr(advanceOldMetal)}</strong> — {npr(appliedOldMetalAdv)} credited here</>}
-                  {advance > 0 && <> · cash advance <strong>{npr(advance)}</strong> — {npr(advanceConsumed)} used here</>}
-                  {(advanceKept > 0 || oldMetalKept > 0) && <> · {npr(round2(advanceKept + oldMetalKept))} kept for the remaining pieces</>}
-                </p>
-              )}
-              {!order && (
-                <Button variant="outline" size="sm" className="mt-2" onClick={() => setOrderPickerOpen(true)}>
-                  <ClipboardList className="mr-1 h-4 w-4" /> Bill a custom order
-                </Button>
-              )}
-              {quotationNumber && (
-                <p className="mt-1.5 text-xs text-muted-foreground">
-                  Converting quotation <strong>{quotationNumber}</strong> — it will be removed once this sale is completed.
-                </p>
-              )}
-            </CardContent>
-          </Card>
         <Card className="h-fit min-w-0">
           <CardHeader><CardTitle className="flex items-center gap-2"><ShoppingCart className="h-4 w-4" /> Summary</CardTitle></CardHeader>
           <CardContent className="space-y-3">
@@ -1807,9 +1815,10 @@ function PosScreen({ reload }: { reload: () => void }) {
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-20 space-y-2 border-t bg-card/95 px-3 py-2 backdrop-blur lg:hidden">
-        <div className="grid grid-cols-2 gap-1 text-xs">
-          <Button size="sm" variant="ghost" className="h-8" onClick={() => document.getElementById("pos-items")?.scrollIntoView({ behavior: "smooth" })}>Items ({cart.length})</Button>
-          <Button size="sm" variant="ghost" className="h-8" onClick={() => document.getElementById("pos-payment")?.scrollIntoView({ behavior: "smooth" })}>Customer & payment</Button>
+        <div className="grid grid-cols-3 gap-1 text-xs">
+          <Button size="sm" variant="ghost" className="h-8" onClick={() => document.getElementById("pos-customer")?.scrollIntoView({ behavior: "smooth" })}>Customer</Button>
+          <Button size="sm" variant="ghost" className="h-8" onClick={() => document.getElementById("pos-item-list")?.scrollIntoView({ behavior: "smooth" })}>Items ({cart.length})</Button>
+          <Button size="sm" variant="ghost" className="h-8" onClick={() => document.getElementById("pos-payment")?.scrollIntoView({ behavior: "smooth" })}>Payment</Button>
         </div>
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1 text-sm"><div className="text-xs text-muted-foreground">Net payable</div><strong className="truncate">{npr(netPayable)}</strong></div>

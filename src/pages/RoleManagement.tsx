@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { AppLayout } from "@/components/AppLayout";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -114,7 +114,7 @@ function AccountAccessActions({ user, onDone }: { user: UserRow; onDone: () => v
 }
 
 const RoleManagement = () => {
-  const { user: currentUser, signOut, permissionMatrix, reloadPermissions } = useAuth();
+  const { user: currentUser, permissionMatrix, reloadPermissions } = useAuth();
   const [users, setUsers] = useState<UserRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -229,21 +229,9 @@ const RoleManagement = () => {
   });
 
   return (
-    <div className="min-h-screen bg-muted/30">
-      <header className="border-b bg-card">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 p-4">
-          <div>
-            <h1 className="text-xl font-semibold">Users &amp; Permissions</h1>
-            <p className="text-xs text-muted-foreground">Manage accounts, roles and what each role can do</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button asChild variant="outline" size="sm"><Link to="/">Home</Link></Button>
-            <Button variant="outline" size="sm" onClick={signOut}>Sign out</Button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl space-y-4 p-4 md:p-6">
+    <AppLayout title="Users & Permissions">
+      <div className="mx-auto max-w-6xl space-y-4">
+        <p className="text-xs text-muted-foreground">Manage accounts, roles and what each role can do</p>
         <PermissionMatrix matrix={permissionMatrix} reload={reloadPermissions} />
         <AuditLog />
 
@@ -336,29 +324,8 @@ const RoleManagement = () => {
             )}
           </CardContent>
         </Card>
-      </main>
-
-      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remove this user?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {deleteTarget?.full_name || deleteTarget?.email} will permanently lose access. Records they created
-              stay in the system.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => deleteTarget && removeUser(deleteTarget)}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              Remove user
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
+      </div>
+    </AppLayout>
   );
 };
 

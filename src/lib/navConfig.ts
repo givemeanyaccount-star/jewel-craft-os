@@ -20,7 +20,7 @@ export interface NavSection { label: string; items: NavItem[]; collapsedByDefaul
 export const NAV_SECTIONS: NavSection[] = [
   { label: "Sell", items: [
     { to: "/", label: "Dashboard", icon: LayoutDashboard, permission: "view_dashboard" },
-    { to: "/pos", label: "POS / New Sale", icon: Receipt, permission: "pos_create_sale" },
+    { to: "/pos", label: "New Sale", icon: Receipt, permission: "pos_create_sale" },
     { to: "/counter", label: "Counter", icon: Layers, permission: "pos_create_sale", badge: "held" },
     { to: "/quotations", label: "Quotations", icon: FileText, permission: "quotation_create_edit" },
     { to: "/invoices", label: "Invoices", icon: Receipt, permission: "invoice_view" },

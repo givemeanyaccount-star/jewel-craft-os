@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, ArrowLeft, Pencil, Hammer, X, Scale, AlertTriangle, Wallet } from "lucide-react";
+import { Plus, Pencil, Hammer, X, Scale, AlertTriangle, Wallet } from "lucide-react";
 import { npr, gms, round2 } from "@/lib/format";
 import { STATUS_LABEL, STATUS_COLOR } from "./Repairs";
 import { ORDER_ITEM_LABEL, ORDER_ITEM_COLOR } from "@/lib/orders";
@@ -76,10 +76,7 @@ export default function Karigars() {
 
   return (
     <AppLayout title="Karigars" actions={
-      <div className="flex gap-2">
-        <Button size="sm" variant="outline" onClick={() => nav("/repairs")}><ArrowLeft className="mr-1 h-4 w-4" /> Back to Repairs</Button>
-        <Button size="sm" onClick={() => { setEditing(null); setOpen(true); }}><Plus className="mr-1 h-4 w-4" /> New Karigar</Button>
-      </div>
+      <Button size="sm" onClick={() => { setEditing(null); setOpen(true); }}><Plus className="mr-1 h-4 w-4" /> New Karigar</Button>
     }>
       <Card>
         <CardContent className="p-0">
