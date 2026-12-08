@@ -14,3 +14,4 @@
 - Tag label sizes live in TAG_STOCKS (tagTemplate.ts); the template stores the chosen stock and reuses the same two field zones, so layouts work on every label type.
 - POS target amounts solve on the bill value before old metal credit (solveTargetTotal / solveTargetRefund); the net total is floored at zero, so solving on it over-discounts a zero target.
 - Dashboard market info (world prices, USD/NPR, news, design articles) is fetched only by the market-feed edge function from free public feeds and cached in market_feed; it is reference-only and never feeds billing rates.
+- Dashboard rate trend (RateTrendChart) loads its own shop rates from metal_rates for the chosen period and derives series/statistics in src/lib/rateTrend.ts; days without a saved rate carry the last saved rate forward, so gaps never read as price moves.

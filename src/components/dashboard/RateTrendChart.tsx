@@ -1,152 +1,286 @@
+import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { Minus, Plus } from "lucide-react";
+import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Button } from "@/components/ui/button";
+import { supabase } from "@/integrations/supabase/client";
 import { npr, perTenGrams, perTola } from "@/lib/format";
+import { todayIsoDate } from "@/components/DailyRateDialog";
+import { cn } from "@/lib/utils";
+import {
+  RATE_RANGES,
+  addDays,
+  buildRateSeries,
+  parseRateRange,
+  rateStats,
+  recordedDays,
+  stepRateRange,
+  type RatePoint,
+  type RateRow,
+  type RateStats,
+} from "@/lib/rateTrend";
 import { ChartTooltipRow, ChartTooltipShell, formatFullDate } from "./ChartTooltip";
-import type { RatePoint } from "./RateCard";
 
 const GOLD = "hsl(var(--primary))";
 const SILVER = "hsl(var(--accent))";
+const MUTED = "hsl(var(--muted-foreground))";
+const PARAM = "rates";
 
-type Row = { date: string; day: string; gold: number | null; silver: number | null };
+type Unit = "tola" | "10g";
 
-function build(gold: RatePoint[] = [], silver: RatePoint[] = []): Row[] {
-  const g = new Map(gold.map((p) => [p.date, p.rate]));
-  const s = new Map(silver.map((p) => [p.date, p.rate]));
-  const rows: Row[] = [];
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  let lastG: number | null = null;
-  let lastS: number | null = null;
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date(today.getTime() - i * 86400000);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    lastG = g.get(key) ?? lastG;
-    lastS = s.get(key) ?? lastS;
-    rows.push({
-      date: key,
-      day: d.toLocaleDateString(undefined, { weekday: "short" }),
-      gold: lastG,
-      silver: lastS,
-    });
-  }
-  return rows;
+async function loadRates(days: number, today: string) {
+  // A little extra before the period so its first days can show the rate then in force.
+  const from = addDays(today, -(days + 20));
+  const q = (metal: "gold" | "silver", purities: string[]) =>
+    supabase
+      .from("metal_rates")
+      .select("purity, rate_per_gram, effective_date")
+      .eq("metal", metal)
+      .in("purity", purities)
+      .gte("effective_date", from)
+      .lte("effective_date", today)
+      .order("effective_date", { ascending: true });
+  const [g, s] = await Promise.all([q("gold", ["24K"]), q("silver", ["999", "925"])]);
+  if (g.error) throw g.error;
+  if (s.error) throw s.error;
+  const toPoints = (rows: any[]): RatePoint[] =>
+    rows.map((r) => ({ date: String(r.effective_date).slice(0, 10), rate: Number(r.rate_per_gram) }));
+  const silverRows = s.data ?? [];
+  const silverPurity = silverRows.some((r) => r.purity === "999") ? "999" : "925";
+  return {
+    gold: toPoints(g.data ?? []),
+    silver: toPoints(silverRows.filter((r) => r.purity === silverPurity)),
+  };
 }
 
-export function RateTrendChart({
-  goldHistory,
-  silverHistory,
-}: {
-  goldHistory?: RatePoint[];
-  silverHistory?: RatePoint[];
-}) {
-  const data = build(goldHistory, silverHistory);
-  const hasData = data.some((r) => r.gold !== null || r.silver !== null);
+const shortDate = (key: string, withWeekday: boolean) =>
+  new Date(`${key}T00:00:00`).toLocaleDateString(undefined, withWeekday ? { weekday: "short" } : { day: "numeric", month: "short" });
+
+export function RateTrendChart() {
+  const [params, setParams] = useSearchParams();
+  const range = parseRateRange(params.get(PARAM));
+  const { days, label } = RATE_RANGES.find((r) => r.key === range)!;
+  const [unit, setUnit] = useState<Unit>("tola");
+  const [show, setShow] = useState({ gold: true, silver: true });
+  const [showAvg, setShowAvg] = useState(false);
+  const today = todayIsoDate();
+
+  const setRange = (key: string) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set(PARAM, key);
+      return next;
+    }, { replace: true });
+
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["rate-trend", days, today],
+    queryFn: () => loadRates(days, today),
+    staleTime: 5 * 60 * 1000,
+    placeholderData: (prev) => prev,
+  });
+
+  const rows = useMemo(() => buildRateSeries(data?.gold ?? [], data?.silver ?? [], days, today), [data, days, today]);
+  const goldStats = useMemo(() => rateStats(rows, "gold"), [rows]);
+  const silverStats = useMemo(() => rateStats(rows, "silver"), [rows]);
+  const saved = Math.max(recordedDays(data?.gold ?? [], days, today), recordedDays(data?.silver ?? [], days, today));
+  const hasData = !!goldStats || !!silverStats;
+
+  const conv = unit === "tola" ? perTola : perTenGrams;
+  const unitLabel = unit === "tola" ? "tola" : "10 g";
+  const idx = RATE_RANGES.findIndex((r) => r.key === range);
+
+  const toggle = (metal: "gold" | "silver") =>
+    setShow((s) => {
+      const next = { ...s, [metal]: !s[metal] };
+      return next.gold || next.silver ? next : s; // keep at least one line
+    });
+
+  const chip = (active: boolean) =>
+    cn(
+      "rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
+      active ? "border-border bg-muted text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+    );
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-sm font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-          Rate trend · last 7 days
-        </CardTitle>
-        <div className="flex items-center gap-4 text-[11px] text-muted-foreground">
-          <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-sm" style={{ background: GOLD }} /> Gold 24K
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-sm" style={{ background: SILVER }} /> Silver
-          </span>
+    <Card className="min-w-0">
+      <CardHeader className="space-y-3 pb-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="text-sm font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            Rate trend · {label.toLowerCase()}
+          </CardTitle>
+          <div className="flex items-center gap-1" role="group" aria-label="Chart period">
+            <Button
+              variant="ghost" size="icon" className="h-7 w-7"
+              aria-label="Shorter period" disabled={idx === 0}
+              onClick={() => setRange(stepRateRange(range, -1))}
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </Button>
+            {RATE_RANGES.map((r) => (
+              <button key={r.key} type="button" aria-pressed={r.key === range} title={r.label} className={chip(r.key === range)} onClick={() => setRange(r.key)}>
+                {r.key}
+              </button>
+            ))}
+            <Button
+              variant="ghost" size="icon" className="h-7 w-7"
+              aria-label="Longer period" disabled={idx === RATE_RANGES.length - 1}
+              onClick={() => setRange(stepRateRange(range, 1))}
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center gap-1">
+            <button type="button" aria-pressed={show.gold} className={chip(show.gold)} onClick={() => toggle("gold")}>
+              <span className="mr-1.5 inline-block h-2 w-2 rounded-sm" style={{ background: GOLD, opacity: show.gold ? 1 : 0.35 }} />
+              Gold 24K
+            </button>
+            <button type="button" aria-pressed={show.silver} className={chip(show.silver)} onClick={() => toggle("silver")}>
+              <span className="mr-1.5 inline-block h-2 w-2 rounded-sm" style={{ background: SILVER, opacity: show.silver ? 1 : 0.35 }} />
+              Silver
+            </button>
+            <button type="button" aria-pressed={showAvg} className={chip(showAvg)} onClick={() => setShowAvg((v) => !v)}>
+              Average line
+            </button>
+          </div>
+          <div className="flex items-center gap-1" role="group" aria-label="Price unit">
+            <button type="button" aria-pressed={unit === "tola"} className={chip(unit === "tola")} onClick={() => setUnit("tola")}>Per tola</button>
+            <button type="button" aria-pressed={unit === "10g"} className={chip(unit === "10g")} onClick={() => setUnit("10g")}>Per 10 g</button>
+          </div>
         </div>
       </CardHeader>
-      <CardContent className="h-[240px] pt-2">
-        {hasData ? (
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-              <XAxis
-                dataKey="day"
-                tickLine={false}
-                axisLine={false}
-                tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-              />
-              <YAxis
-                yAxisId="gold"
-                tickLine={false}
-                axisLine={false}
-                width={54}
-                domain={["auto", "auto"]}
-                tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
-                tickFormatter={(v: number) => Math.round(perTola(v) / 1000) + "k"}
-              />
-              <YAxis
-                yAxisId="silver"
-                orientation="right"
-                tickLine={false}
-                axisLine={false}
-                width={48}
-                domain={["auto", "auto"]}
-                tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
-                tickFormatter={(v: number) => Math.round(perTola(v)).toString()}
-              />
-              <Tooltip
-                cursor={{ stroke: "hsl(var(--border))", strokeWidth: 1 }}
-                wrapperStyle={{ outline: "none" }}
-                isAnimationActive={false}
-                content={({ active, payload }) => {
-                  if (!active || !payload?.length) return null;
-                  const row = payload[0].payload as Row;
-                  return (
-                    <ChartTooltipShell title={formatFullDate(row.date)}>
-                      {row.gold != null && (
-                        <>
-                          <ChartTooltipRow color={GOLD} label="Gold 24K" value={`${npr(perTola(row.gold))} / tola`} />
-                          <ChartTooltipRow label="Per 10 g" value={npr(perTenGrams(row.gold))} muted />
-                        </>
-                      )}
-                      {row.silver != null && (
-                        <>
-                          <ChartTooltipRow color={SILVER} label="Silver" value={`${npr(perTola(row.silver))} / tola`} />
-                          <ChartTooltipRow label="Per 10 g" value={npr(perTenGrams(row.silver))} muted />
-                        </>
-                      )}
-                    </ChartTooltipShell>
-                  );
-                }}
-              />
-              <Line
-                yAxisId="gold"
-                type="monotone"
-                dataKey="gold"
-                stroke={GOLD}
-                strokeWidth={2}
-                dot={{ r: 2, fill: GOLD }}
-                activeDot={{ r: 4 }}
-                connectNulls
-                isAnimationActive={false}
-              />
-              <Line
-                yAxisId="silver"
-                type="monotone"
-                dataKey="silver"
-                stroke={SILVER}
-                strokeWidth={2}
-                dot={{ r: 2, fill: SILVER }}
-                activeDot={{ r: 4 }}
-                connectNulls
-                isAnimationActive={false}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        ) : (
-          <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-            No rate history yet — set daily rates to build the trend.
+      <CardContent className="pt-2">
+        <div className="h-[240px]">
+          {hasData ? (
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                <XAxis
+                  dataKey="date"
+                  tickLine={false}
+                  axisLine={false}
+                  minTickGap={28}
+                  tick={{ fontSize: 11, fill: MUTED }}
+                  tickFormatter={(v: string) => shortDate(v, days <= 7)}
+                />
+                <YAxis
+                  yAxisId="gold" hide={!show.gold}
+                  tickLine={false} axisLine={false} width={54}
+                  domain={["auto", "auto"]}
+                  tick={{ fontSize: 10, fill: MUTED }}
+                  tickFormatter={(v: number) => (conv(v) / 1000).toFixed(conv(v) >= 100000 ? 0 : 1) + "k"}
+                />
+                <YAxis
+                  yAxisId="silver" orientation="right" hide={!show.silver}
+                  tickLine={false} axisLine={false} width={48}
+                  domain={["auto", "auto"]}
+                  tick={{ fontSize: 10, fill: MUTED }}
+                  tickFormatter={(v: number) => Math.round(conv(v)).toString()}
+                />
+                <Tooltip
+                  cursor={{ stroke: "hsl(var(--border))", strokeWidth: 1 }}
+                  wrapperStyle={{ outline: "none" }}
+                  isAnimationActive={false}
+                  content={({ active, payload }) => {
+                    if (!active || !payload?.length) return null;
+                    const row = payload[0].payload as RateRow;
+                    const vsStart = (v: number, s: RateStats | null) => {
+                      if (!s || !s.first) return "";
+                      const pct = ((v - s.first) / s.first) * 100;
+                      return `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}% since start`;
+                    };
+                    return (
+                      <ChartTooltipShell title={formatFullDate(row.date)}>
+                        {show.gold && row.gold != null && (
+                          <>
+                            <ChartTooltipRow color={GOLD} label="Gold 24K" value={`${npr(conv(row.gold))} / ${unitLabel}`} />
+                            <ChartTooltipRow label="" value={vsStart(row.gold, goldStats)} muted />
+                          </>
+                        )}
+                        {show.silver && row.silver != null && (
+                          <>
+                            <ChartTooltipRow color={SILVER} label="Silver" value={`${npr(conv(row.silver))} / ${unitLabel}`} />
+                            <ChartTooltipRow label="" value={vsStart(row.silver, silverStats)} muted />
+                          </>
+                        )}
+                      </ChartTooltipShell>
+                    );
+                  }}
+                />
+                {showAvg && show.gold && goldStats && (
+                  <ReferenceLine yAxisId="gold" y={goldStats.average} stroke={GOLD} strokeDasharray="4 4" strokeOpacity={0.6} />
+                )}
+                {showAvg && show.silver && silverStats && (
+                  <ReferenceLine yAxisId="silver" y={silverStats.average} stroke={SILVER} strokeDasharray="4 4" strokeOpacity={0.6} />
+                )}
+                <Line
+                  yAxisId="gold" type="monotone" dataKey="gold" hide={!show.gold}
+                  stroke={GOLD} strokeWidth={2}
+                  dot={days <= 7 ? { r: 2, fill: GOLD } : false} activeDot={{ r: 4 }}
+                  connectNulls isAnimationActive={false}
+                />
+                <Line
+                  yAxisId="silver" type="monotone" dataKey="silver" hide={!show.silver}
+                  stroke={SILVER} strokeWidth={2}
+                  dot={days <= 7 ? { r: 2, fill: SILVER } : false} activeDot={{ r: 4 }}
+                  connectNulls isAnimationActive={false}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="flex h-full items-center justify-center text-center text-sm text-muted-foreground">
+              {isLoading ? "Loading rates…" : isError ? "Could not load rate history. Please try again." : "No rate history yet — set daily rates to build the trend."}
+            </div>
+          )}
+        </div>
+
+        {hasData && (
+          <div className="mt-3 overflow-x-auto border-t border-border pt-3">
+            <table className="w-full min-w-[600px] whitespace-nowrap text-xs" aria-label="Rate summary for the period">
+              <thead>
+                <tr className="text-left text-[10px] uppercase tracking-wider text-muted-foreground">
+                  <th className="pb-1.5 font-medium">रू per {unitLabel}</th>
+                  <th className="pb-1.5 text-right font-medium">Now</th>
+                  <th className="pb-1.5 text-right font-medium">Change</th>
+                  <th className="pb-1.5 text-right font-medium">Highest</th>
+                  <th className="pb-1.5 text-right font-medium">Lowest</th>
+                  <th className="pb-1.5 text-right font-medium">Average</th>
+                </tr>
+              </thead>
+              <tbody className="tabular-nums">
+                {([["Gold 24K", goldStats, show.gold], ["Silver", silverStats, show.silver]] as const).map(([name, s, visible]) =>
+                  s && visible ? (
+                    <tr key={name} className="border-t border-border/60">
+                      <td className="py-1.5 pr-3 font-medium">{name}</td>
+                      <td className="py-1.5 text-right font-medium">{npr(conv(s.last), { withSymbol: false })}</td>
+                      <td className={cn("py-1.5 text-right", s.change < 0 ? "text-destructive" : "text-foreground")}>
+                        {s.change === 0 ? "No change" : (
+                          <>
+                            {s.change > 0 ? "▲" : "▼"} {npr(Math.abs(conv(s.change)), { withSymbol: false })}
+                            <span className="ml-1 text-muted-foreground">({s.changePct >= 0 ? "+" : ""}{s.changePct.toFixed(2)}%)</span>
+                          </>
+                        )}
+                      </td>
+                      <td className="py-1.5 text-right">
+                        {npr(conv(s.high), { withSymbol: false })}
+                        <span className="ml-1 text-muted-foreground">{shortDate(s.highDate, false)}</span>
+                      </td>
+                      <td className="py-1.5 text-right">
+                        {npr(conv(s.low), { withSymbol: false })}
+                        <span className="ml-1 text-muted-foreground">{shortDate(s.lowDate, false)}</span>
+                      </td>
+                      <td className="py-1.5 text-right">{npr(conv(s.average), { withSymbol: false })}</td>
+                    </tr>
+                  ) : null,
+                )}
+              </tbody>
+            </table>
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              Your shop rates · rates saved on {saved} of {days} days; days without a saved rate show the last saved one.
+            </p>
           </div>
         )}
       </CardContent>

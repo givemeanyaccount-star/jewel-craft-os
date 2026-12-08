@@ -266,8 +266,8 @@ export default function Dashboard() {
             <RateCard label="Gold 22K" ratePerGram={gold22?.latest ?? null} />
             <RateCard label="Silver" ratePerGram={silver?.latest ?? null} history={silver?.history} />
           </div>
-          <div className="xl:col-span-7">
-            <RateTrendChart goldHistory={gold24?.history} silverHistory={silver?.history} />
+          <div className="min-w-0 xl:col-span-7">
+            <RateTrendChart />
           </div>
         </div>
 
