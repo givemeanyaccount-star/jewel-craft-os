@@ -7,12 +7,13 @@ import { cn } from "@/lib/utils";
 
 export interface MarketArticle { title: string; url: string; source: string; published_at: string | null; image: string | null }
 export interface MarketAlert { title: string; url: string; source: string; published_at: string | null; reason: string }
+export interface SpotQuote { usd_per_oz: number; updated_at?: string | null; source?: string; change?: number | null; change_pct?: number | null }
 interface Block { fetched_at: string | null; stale: boolean }
 export interface MarketFeed {
   spot: Block & {
-    gold?: { usd_per_oz: number } | null;
-    silver?: { usd_per_oz: number } | null;
-    usd_npr?: { buy: number; sell: number; date: string } | null;
+    gold?: SpotQuote | null;
+    silver?: SpotQuote | null;
+    usd_npr?: { buy: number; sell: number; date: string; prev_sell?: number | null } | null;
   };
   news: Block & { items?: MarketArticle[]; alerts?: MarketAlert[] };
   designs: Block & { items?: MarketArticle[] };
@@ -22,8 +23,8 @@ const KEY = ["market-feed"];
 const OZ_GRAMS = 31.1035;
 const TOLA_GRAMS = 11.6638;
 
-async function loadFeed(force = false): Promise<MarketFeed> {
-  const { data, error } = await supabase.functions.invoke("market-feed", { body: { force } });
+async function loadFeed(force = false, only?: ("spot" | "news" | "designs")[]): Promise<MarketFeed> {
+  const { data, error } = await supabase.functions.invoke("market-feed", { body: only ? { force, only } : { force } });
   if (error) throw error;
   return data as MarketFeed;
 }
@@ -38,6 +39,11 @@ export function useMarketFeed() {
     try { qc.setQueryData(KEY, await loadFeed(true)); } catch { /* keep what is shown */ } finally { setRefreshing(false); }
   };
   return { feed: q.data, loading: q.isLoading, failed: q.isError, refresh, refreshing };
+}
+/** Live world prices only, renewed every minute while the app is open and in view. */
+export function useLiveSpot() {
+  const q = useQuery({ queryKey: ["market-spot"], queryFn: () => loadFeed(false, ["spot"]), staleTime: 30_000, refetchInterval: 60_000, retry: 1 });
+  return q.data?.spot;
 }
 export type MarketFeedState = ReturnType<typeof useMarketFeed>;
 

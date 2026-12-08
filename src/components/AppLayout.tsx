@@ -14,6 +14,7 @@ import { useEscapeBack } from "@/hooks/useEscapeBack";
 import { NAV_SECTIONS, visibleSections, badgeLabel } from "@/lib/navConfig";
 import { useNavBadges } from "@/hooks/useNavBadges";
 import { RateTicker } from "@/components/RateTicker";
+import { LiveTicker } from "@/components/LiveTicker";
 import { CommandPalette } from "@/components/CommandPalette";
 
 const COLLAPSE_KEY = "jm.nav.collapsed";
@@ -161,6 +162,7 @@ export function AppLayout({ children, title, actions, onDashboard }: { children:
           </div>
         </header>
         <RateTicker className="flex justify-center rounded-none border-x-0 border-t-0 xl:hidden print:hidden" />
+        <LiveTicker className="print:hidden" />
         <main className={cn("flex-1 p-4 md:p-6", !isPos && "pb-20 md:pb-6")}>{children}</main>
       </div>
       {!isPos && <BottomNav onMore={() => setMenuOpen(true)} />}

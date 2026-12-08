@@ -6,15 +6,16 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { pickAlerts } from "./breaking.ts";
+import { carriedPrevClose, withDayChange } from "./spot.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-const Body = z.object({ force: z.boolean().optional() });
 const KINDS = ["spot", "news", "designs"] as const;
+const Body = z.object({ force: z.boolean().optional(), only: z.array(z.enum(KINDS)).min(1).optional() });
 type Kind = (typeof KINDS)[number];
-const MAX_AGE_MIN: Record<Kind, number> = { spot: 15, news: 30, designs: 30 };
-const FORCE_MIN_AGE_MIN = 2;
+const MAX_AGE_MIN: Record<Kind, number> = { spot: 0.75, news: 30, designs: 30 };
+const FORCE_MIN_AGE_MIN = 1;
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36";
 
 async function get(url: string, accept = "application/json"): Promise<Response> {
@@ -129,30 +130,58 @@ const gn = (q: string, region: "NP" | "US") =>
 const bing = (q: string, newest = false) =>
   `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss${newest ? "&qft=" + encodeURIComponent('sortbydate="1"') : ""}`;
 
-const FETCHERS: Record<Kind, () => Promise<unknown>> = {
-  async spot() {
-    const price = async (sym: string) => {
-      const j = await (await get(`https://api.gold-api.com/price/${sym}`)).json();
-      const p = Number(j?.price);
-      if (!Number.isFinite(p) || p <= 0) throw new Error(`No ${sym} price`);
-      return { usd_per_oz: Math.round(p * 100) / 100, updated_at: typeof j?.updatedAt === "string" ? j.updatedAt : null };
+const FETCHERS: Record<Kind, (prev?: any) => Promise<unknown>> = {
+  async spot(prev) {
+    const now = Date.now();
+    // Live spot quote from Swissquote Bank (mid of bid/ask); gold-api.com is the stand-by.
+    const live = async (sym: "XAU" | "XAG") => {
+      try {
+        const j = await (await get(`https://forex-data-feed.swissquote.com/public-quotes/bboquotes/instrument/${sym}/USD`)).json();
+        const q = j?.[0]?.spreadProfilePrices?.[0];
+        const mid = (Number(q?.bid) + Number(q?.ask)) / 2;
+        if (!Number.isFinite(mid) || mid <= 0) throw new Error(`No ${sym} quote`);
+        const ts = Number(j?.[0]?.ts);
+        return { usd_per_oz: Math.round(mid * 100) / 100, updated_at: ts > 0 ? new Date(ts).toISOString() : new Date(now).toISOString(), source: "Swissquote" };
+      } catch {
+        const j = await (await get(`https://api.gold-api.com/price/${sym}`)).json();
+        const p = Number(j?.price);
+        if (!Number.isFinite(p) || p <= 0) throw new Error(`No ${sym} price`);
+        return { usd_per_oz: Math.round(p * 100) / 100, updated_at: typeof j?.updatedAt === "string" ? j.updatedAt : null, source: "gold-api.com" };
+      }
+    };
+    // Only needed when no earlier price can serve as the previous close.
+    const futuresDayPct = async (ticker: string): Promise<number | null> => {
+      try {
+        const j = await (await get(`https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?interval=1d&range=1d`)).json();
+        const m = j?.chart?.result?.[0]?.meta;
+        const last = Number(m?.regularMarketPrice), prevClose = Number(m?.chartPreviousClose);
+        return last > 0 && prevClose > 0 ? ((last - prevClose) / prevClose) * 100 : null;
+      } catch { return null; }
+    };
+    const price = async (sym: "XAU" | "XAG", key: "gold" | "silver", futures: string) => {
+      const quote = await live(sym);
+      const seed = carriedPrevClose(prev?.[key], now) == null ? await futuresDayPct(futures) : null;
+      return withDayChange(prev?.[key], quote, now, seed);
     };
     const usdNpr = async () => {
+      // Nepal Rastra Bank publishes once a day; ask again at most hourly.
+      if (prev?.usd_npr?.checked_at && now - new Date(prev.usd_npr.checked_at).getTime() < 3600_000) return prev.usd_npr;
       const day = (offset: number) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10);
       const j = await (await get(`https://www.nrb.org.np/api/forex/v1/rates?page=1&per_page=10&from=${day(-7)}&to=${day(0)}`)).json();
       const days: any[] = j?.data?.payload ?? [];
       days.sort((a, b) => String(b.date).localeCompare(String(a.date)));
-      for (const d of days) {
+      const usable = days.map((d) => {
         const usd = (d.rates ?? []).find((r: any) => r?.currency?.iso3 === "USD");
-        const buy = Number(usd?.buy), sell = Number(usd?.sell);
-        if (buy > 0 && sell > 0) return { buy, sell, date: String(d.date) };
-      }
+        return { buy: Number(usd?.buy), sell: Number(usd?.sell), date: String(d.date) };
+      }).filter((d) => d.buy > 0 && d.sell > 0);
+      if (usable.length) return { ...usable[0], prev_sell: usable[1]?.sell ?? null, checked_at: new Date(now).toISOString() };
       throw new Error("No USD rate from Nepal Rastra Bank");
     };
-    const [gold, silver, fx] = await Promise.allSettled([price("XAU"), price("XAG"), usdNpr()]);
+    const [gold, silver, fx] = await Promise.allSettled([price("XAU", "gold", "GC=F"), price("XAG", "silver", "SI=F"), usdNpr()]);
     const val = <T>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : null);
     if (!val(gold) && !val(silver) && !val(fx)) throw new Error("No price source answered");
-    return { gold: val(gold), silver: val(silver), usd_npr: val(fx) };
+    // A source that fails this minute keeps its last figure rather than blanking the line.
+    return { gold: val(gold) ?? prev?.gold ?? null, silver: val(silver) ?? prev?.silver ?? null, usd_npr: val(fx) ?? prev?.usd_npr ?? null };
   },
   async news() {
     const [npBing, npLocal, npGoogle, mGold, mSilver, et, hbl, wBing] = await gather([
@@ -221,11 +250,12 @@ Deno.serve(async (req) => {
     const { data: rows } = await admin.from("market_feed").select("kind, payload, fetched_at, last_error");
     const have = Object.fromEntries((rows ?? []).map((r) => [r.kind, r])) as Record<string, any>;
     const ageMin = (k: Kind) => (have[k] ? (Date.now() - new Date(have[k].fetched_at).getTime()) / 60000 : Infinity);
-    const stale = KINDS.filter((k) => ageMin(k) > (force ? FORCE_MIN_AGE_MIN : MAX_AGE_MIN[k]) || (!force && have[k]?.last_error && ageMin(k) > 15));
+    const wanted = parsed.data.only ?? KINDS;
+    const stale = wanted.filter((k) => ageMin(k) > (force ? FORCE_MIN_AGE_MIN : MAX_AGE_MIN[k]) || (!force && have[k]?.last_error && ageMin(k) > 15));
 
     await Promise.all(stale.map(async (k) => {
       try {
-        const payload = await FETCHERS[k]();
+        const payload = await FETCHERS[k](have[k]?.payload);
         const row = { kind: k, payload, fetched_at: new Date().toISOString(), last_error: null };
         const { error } = await admin.from("market_feed").upsert(row);
         if (error) throw new Error(error.message);
@@ -240,7 +270,7 @@ Deno.serve(async (req) => {
       }
     }));
 
-    const out = Object.fromEntries(KINDS.map((k) => [k, have[k]
+    const out = Object.fromEntries(wanted.map((k) => [k, have[k]
       ? { ...have[k].payload, fetched_at: have[k].fetched_at, stale: !!have[k].last_error }
       : { fetched_at: null, stale: true }]));
     return json(out);
