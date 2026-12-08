@@ -109,7 +109,7 @@ export default function InvoiceDetail() {
 
 
   const oldGoldEq = inv && Number(inv.old_gold_credit) > 0
-    ? fineEquivalentNote(Number(inv.old_gold_credit), billFineRate(items, tradeMetal, fineRates), tradeMetal)
+    ? fineEquivalentNote(rec.oldMetalValue, billFineRate(items, tradeMetal, fineRates), tradeMetal)
     : null;
 
 

@@ -107,8 +107,9 @@ export function useCompanyProfile() {
   const [profile, setProfile] = useState<CompanyProfile>(FALLBACK_PROFILE);
   useEffect(() => {
     supabase.from("company_profile").select("*").limit(1).maybeSingle().then(({ data }) => {
-      if (data) setProfile({ ...FALLBACK_PROFILE, ...(data as any) });
-    });
+      if (data) setProfile({ ...FALLBACK_PROFILE, ...(data as any), _loaded: true } as any);
+      else setProfile((p) => ({ ...p, _loaded: true } as any));
+    }, () => setProfile((p) => ({ ...p, _loaded: true } as any)));
   }, []);
   return profile;
 }
@@ -134,6 +135,9 @@ export function PrintDocument({ kind, doc, items, payments = [], keptOnOrder = 0
   const [itemInfo, setItemInfo] = useState<Record<string, { photo?: string; description?: string }>>({});
   const [infoReady, setInfoReady] = useState(false);
   const [tolaRate, setTolaRate] = useState<number | null>(null);
+  // Printing waits for the rate lines too, so a quick print never drops them.
+  const [rateReady, setRateReady] = useState(false);
+  const [fineReady, setFineReady] = useState(false);
   const [fineRates, setFineRates] = useState<FineRates>({});
   const [tradeMetal, setTradeMetal] = useState<string>("gold");
 
@@ -188,6 +192,7 @@ export function PrintDocument({ kind, doc, items, payments = [], keptOnOrder = 0
   const rateDate = footerRateDate(doc as any);
   useEffect(() => {
     let live = true;
+    setRateReady(false);
     supabase.from("metal_rates").select("rate_per_gram, purity, effective_date")
       .eq("metal", "gold").lte("effective_date", rateDate)
       .order("effective_date", { ascending: false }).limit(12)
@@ -196,12 +201,13 @@ export function PrintDocument({ kind, doc, items, payments = [], keptOnOrder = 0
         const fine = (data ?? []).find((r: any) => /24|fine/i.test(r.purity ?? ""));
         const row = fine ?? (data ?? [])[0];
         setTolaRate(row ? Number(row.rate_per_gram) * TOLA_IN_GRAMS : null);
-      });
+        setRateReady(true);
+      }, () => { if (live) setRateReady(true); });
     return () => { live = false; };
   }, [rateDate]);
 
   // Latest fine (pure) rate per metal, used for the trade-in equivalent weight.
-  useEffect(() => { fetchLatestFineRates().then(setFineRates); }, []);
+  useEffect(() => { fetchLatestFineRates().then(setFineRates).finally(() => setFineReady(true)); }, []);
 
   // Which metal was traded in (the linked old metal/metal purchase); defaults to gold.
   useEffect(() => {
@@ -445,7 +451,7 @@ export function PrintDocument({ kind, doc, items, payments = [], keptOnOrder = 0
                 {descNotes.map((x) => <div key={x.sn}>SN {x.sn}: {x.d}</div>)}
               </div>
             )}
-            <span data-pd-ready={infoReady ? "1" : "0"} style={{ display: "none" }} />
+            <span data-pd-ready={infoReady && rateReady && fineReady && (profile as any)._loaded ? "1" : "0"} style={{ display: "none" }} />
           </div>
 
           {isInvoice && (
