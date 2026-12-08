@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Scale } from "lucide-react";
@@ -13,8 +13,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ADJUSTMENT_REASONS, adjustmentPreview, isWithinTolerance } from "@/lib/weightAdjustment";
 import { gmsWithTola } from "@/lib/format";
 
-export function WeightAdjustmentDialog({ item, onDone, trigger }: { item: any; onDone?: () => void; trigger?: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function WeightAdjustmentDialog({ item, onDone, trigger, open: controlledOpen, onOpenChange }: {
+  item: any;
+  onDone?: () => void;
+  trigger?: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (value: boolean) => {
+    setInternalOpen(value);
+    onOpenChange?.(value);
+  };
   const tol = useQuery({ queryKey: ["weight-tolerance"], enabled: open, queryFn: async () => {
     const { data } = await supabase.from("app_settings").select("weight_tolerance_grams").limit(1).maybeSingle();
     return Number(data?.weight_tolerance_grams ?? 0);
@@ -24,6 +35,13 @@ export function WeightAdjustmentDialog({ item, onDone, trigger }: { item: any; o
   const [reasonType, setReasonType] = useState("reweigh");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    setGross(String(item.gross_weight));
+    setStone(String(item.stone_weight));
+    setReasonType("reweigh");
+    setReason("");
+  }, [open, item.id]);
   const p = adjustmentPreview(item, Number(gross), Number(stone), item.purity);
   const within = tol.data !== undefined && isWithinTolerance(item.net_weight, p.net, tol.data);
   const ok = p.valid && p.changed && reason.trim().length >= 3;
@@ -41,7 +59,7 @@ export function WeightAdjustmentDialog({ item, onDone, trigger }: { item: any; o
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>{trigger ?? <Button variant="outline" className="w-full"><Scale className="mr-1 h-4 w-4" /> Adjust weight</Button>}</DialogTrigger>
+      {trigger !== null && <DialogTrigger asChild>{trigger ?? <Button variant="outline" className="w-full"><Scale className="mr-1 h-4 w-4" /> Adjust weight</Button>}</DialogTrigger>}
       <DialogContent className="max-w-md">
         <DialogHeader><DialogTitle>Request weight adjustment · {item.sku}</DialogTitle></DialogHeader>
         <div className="grid gap-3">

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Printer, Search, Palette, Tag, X } from "lucide-react";
+import { Printer, Search, Tag, X } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -49,6 +49,7 @@ export default function TagPrinting() {
     setItems(all); setCats(c ?? []); setPrinted(new Set((pr ?? []).map((r) => r.item_id))); setLoading(false);
   }
   useEffect(() => { void load(); }, []);
+  useEffect(() => { if (designer) setDesignOpen(true); }, [designer]);
 
   const catName = useMemo(() => Object.fromEntries(cats.map((c) => [c.id, c.name])), [cats]);
   const shown = useMemo(() => filterTagItems(items, f, printed), [items, params, printed]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -73,9 +74,7 @@ export default function TagPrinting() {
   }
 
   return (
-    <AppLayout title="Print Tags" actions={
-      <Button size="sm" variant="outline" onClick={() => setDesignOpen(true)}><Palette className="mr-1 h-4 w-4" /> Tag design</Button>
-    }>
+    <AppLayout title="Print Tags">
       <TagPrintDialog items={[]} trigger={null} open={designOpen} onOpenChange={(o) => { setDesignOpen(o); if (!o && designer) setF("design", ""); }} />
 
       <div className="mb-3 flex flex-wrap items-center gap-2">

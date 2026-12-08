@@ -27,3 +27,9 @@
 - [x] Add a live daily cash, wallet, bank and held-advance reconciliation screen.
 - [x] Add counted/statement inputs, differences, print/CSV export and payment details.
 - [x] Test totals and verify desktop/mobile flows with signed-in data (161 tests; real 19 Nov cash and advance totals; saved actuals, CSV and phone layout verified).
+
+# Inventory navigation redesign
+- [x] Add a responsive list-first layout with optional photo tiles, weight units and consistent item actions.
+- [x] Add URL-backed search, filters, exact-code sorting and 50/100-item pagination over the full accessible inventory.
+- [x] Remove Choose tags from Inventory and Tag design from Print Tags while preserving sidebar destinations.
+- [x] Run focused tests, typecheck and desktop/tablet/phone workflow checks (204 tests; search/back, filters, sorting, pagination, dialogs and saved views verified).

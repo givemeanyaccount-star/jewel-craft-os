@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -13,13 +13,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Plus, Search, Package, QrCode } from "lucide-react";
+import { Plus, Search, Package, Printer, MoreHorizontal, Pencil, Scale, List, LayoutGrid, SlidersHorizontal, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { DateField } from "@/components/DateField";
 import { todayISO } from "@/lib/orders";
 import { usePermission } from "@/hooks/usePermission";
 import { computeNetWeight, computeFineWeight, npr, gms, gramsToTola } from "@/lib/format";
 import { TagPrintDialog } from "@/components/inventory/TagPrintDialog";
-import { Printer } from "lucide-react";
 import { StatStrip } from "@/components/StatStrip";
 import { inventoryTotals } from "@/lib/listTotals";
 import { uploadImage, getSignedUrls } from "@/lib/storage";
@@ -27,6 +26,11 @@ import { Switch } from "@/components/ui/switch";
 import { QRScanButton } from "@/components/QRScanButton";
 import { ImageCaptureButton } from "@/components/ImageCapture";
 import { WeightAdjustmentDialog } from "@/components/inventory/WeightAdjustmentDialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { filterAndSortInventory, paginateInventory, type InventorySort } from "@/lib/inventoryList";
+import { cn } from "@/lib/utils";
 
 interface Category { id: string; name: string; }
 interface Location_ { id: string; name: string; }
@@ -43,20 +47,78 @@ const PRINT_AFTER_KEY = "jm.tag.printAfterSave";
 const METALS = ["gold", "silver", "diamond", "other"];
 const PURITIES = ["24K", "22K", "18K", "14K", "999", "925"];
 const STATUSES = ["in_stock", "reserved", "sold", "returned", "melted", "transferred"];
+function InventoryItemActions({ item, canWrite, onEdit, onPrint, onAdjust }: {
+  item: Item;
+  canWrite: boolean;
+  onEdit: (item: Item) => void;
+  onPrint: (item: Item) => void;
+  onAdjust: (item: Item) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label={`Actions for ${item.name}`}><MoreHorizontal className="h-4 w-4" /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem asChild><Link to={`/inventory/${item.id}`}><Package className="mr-2 h-4 w-4" /> View details</Link></DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onPrint(item)}><Printer className="mr-2 h-4 w-4" /> Print tag</DropdownMenuItem>
+        {canWrite && <DropdownMenuItem onSelect={() => onEdit(item)}><Pencil className="mr-2 h-4 w-4" /> Edit item</DropdownMenuItem>}
+        {canWrite && ["in_stock", "reserved"].includes(item.status) && (
+          <DropdownMenuItem onSelect={() => onAdjust(item)}><Scale className="mr-2 h-4 w-4" /> Adjust weight</DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 export default function Inventory() {
   const { hasPermission } = usePermission();
   const canWrite = hasPermission("inventory_manage");
+  const [params, setParams] = useSearchParams();
   const [items, setItems] = useState<Item[]>([]);
   const [cats, setCats] = useState<Category[]>([]);
   const [locs, setLocs] = useState<Location_[]>([]);
-  const [q, setQ] = useState("");
-  const [filterCat, setFilterCat] = useState<string>("all");
-  const [filterStatus, setFilterStatus] = useState<string>("in_stock");
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Item | null>(null);
   const [tagItem, setTagItem] = useState<Item | null>(null);
+  const [tagOpen, setTagOpen] = useState(false);
+  const [adjustItem, setAdjustItem] = useState<Item | null>(null);
+  const [adjustOpen, setAdjustOpen] = useState(false);
   const [pureRates, setPureRates] = useState<{ gold?: number; silver?: number }>({});
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [tileImages, setTileImages] = useState<Record<string, string>>({});
+  const [savedView, setSavedView] = useState<"list" | "tiles">(() => {
+    try { return localStorage.getItem("jm.inventory.view") === "tiles" ? "tiles" : "list"; } catch { return "list"; }
+  });
+
+  const q = params.get("q") ?? "";
+  const filterCat = params.get("cat") ?? "all";
+  const requestedStatus = params.get("status") ?? "in_stock";
+  const filterStatus = requestedStatus === "all" || STATUSES.includes(requestedStatus) ? requestedStatus : "in_stock";
+  const filterMetal = params.get("metal") ?? "all";
+  const filterLocation = params.get("loc") ?? "all";
+  const requestedSort = params.get("sort");
+  const sort: InventorySort = ["code", "name", "net_weight"].includes(requestedSort ?? "") ? requestedSort as InventorySort : "newest";
+  const viewParam = params.get("view");
+  const view: "list" | "tiles" = viewParam ? (viewParam === "tiles" ? "tiles" : "list") : savedView;
+  const unit = params.get("unit") === "tola" ? "tola" : "g";
+  const requestedPage = Number(params.get("page") ?? 1);
+  const pageSize = Number(params.get("per")) === 100 ? 100 : 50;
+
+  const updateUrl = (updates: Record<string, string>, resetPage = true) => {
+    const next = new URLSearchParams(params);
+    Object.entries(updates).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key));
+    if (resetPage) next.delete("page");
+    setParams(next, { replace: true });
+  };
+  const setFilter = (key: string, value: string, defaultValue = "") => updateUrl({ [key]: value === defaultValue ? "" : value });
+  const changeView = (nextView: "list" | "tiles") => {
+    setSavedView(nextView);
+    try { localStorage.setItem("jm.inventory.view", nextView); } catch { /* Device storage is optional. */ }
+    updateUrl({ view: nextView }, false);
+  };
+
   useEffect(() => {
     void supabase.from("metal_rates").select("metal, purity, rate_per_gram").in("purity", ["24K", "999"])
       .order("effective_date", { ascending: false }).limit(10).then(({ data }) => {
@@ -69,126 +131,248 @@ export default function Inventory() {
       });
   }, []);
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { void load(); }, []);
   async function load() {
-    const [i, c, l] = await Promise.all([
-      supabase.from("inventory_items").select("*").order("created_at", { ascending: false }).limit(500),
-      supabase.from("categories").select("id, name").order("name"),
-      supabase.from("locations").select("id, name").order("name"),
-    ]);
-    setItems((i.data as any[]) ?? []);
-    setCats(c.data ?? []);
-    setLocs(l.data ?? []);
+    setLoading(true);
+    setLoadError("");
+    try {
+      const all: Item[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase.from("inventory_items").select("*")
+          .order("created_at", { ascending: false }).range(from, from + 999);
+        if (error) throw error;
+        all.push(...((data as any[]) ?? []));
+        if (!data || data.length < 1000) break;
+      }
+      const [c, l] = await Promise.all([
+        supabase.from("categories").select("id, name").order("name"),
+        supabase.from("locations").select("id, name").order("name"),
+      ]);
+      if (c.error) throw c.error;
+      if (l.error) throw l.error;
+      setItems(all);
+      setCats(c.data ?? []);
+      setLocs(l.data ?? []);
+    } catch (error: any) {
+      setLoadError(error?.message ?? "Could not load inventory.");
+    } finally {
+      setLoading(false);
+    }
   }
 
-  const filtered = useMemo(() => {
-    const ql = q.trim().toLowerCase();
-    return items.filter((it) => {
-      if (filterStatus !== "all" && it.status !== filterStatus) return false;
-      if (filterCat !== "all" && it.category_id !== filterCat) return false;
-      if (!ql) return true;
-      return [it.sku, it.name, it.description ?? "", it.qr_code ?? "", it.legacy_code ?? "", it.barcode ?? ""].some((f) => f.toLowerCase().includes(ql));
-    });
-  }, [items, q, filterCat, filterStatus]);
+  const catName = useMemo(() => Object.fromEntries(cats.map((c) => [c.id, c.name])), [cats]);
+  const locationName = useMemo(() => Object.fromEntries(locs.map((l) => [l.id, l.name])), [locs]);
+  const filtered = useMemo(() => filterAndSortInventory(items, {
+    q, category: filterCat, status: filterStatus, metal: filterMetal, location: filterLocation, sort,
+  }), [items, q, filterCat, filterStatus, filterMetal, filterLocation, sort]);
   const totals = useMemo(() => inventoryTotals(filtered, pureRates), [filtered, pureRates]);
+  const paged = useMemo(() => paginateInventory(filtered, requestedPage, pageSize), [filtered, requestedPage, pageSize]);
+
+  useEffect(() => {
+    if (view !== "tiles") return;
+    let cancelled = false;
+    const paths = paged.items.map((item) => item.image_urls?.[0]).filter(Boolean) as string[];
+    if (!paths.length) { setTileImages({}); return; }
+    void getSignedUrls("product-images", paths).then((urls) => {
+      if (cancelled) return;
+      const next: Record<string, string> = {};
+      paged.items.forEach((item) => {
+        const path = item.image_urls?.[0];
+        if (path && urls[path]) next[item.id] = urls[path];
+      });
+      setTileImages(next);
+    });
+    return () => { cancelled = true; };
+  }, [view, paged.items]);
+
+  const weight = (value: number) => unit === "tola" ? `${gramsToTola(value).toFixed(4)} tola` : gms(value);
+  const openEdit = (item: Item) => { setEditing(item); setOpen(true); };
+  const openTag = (item: Item) => { setTagItem(item); setTagOpen(true); };
+  const hasFilters = Boolean(q) || filterCat !== "all" || filterStatus !== "in_stock" || filterMetal !== "all" || filterLocation !== "all";
+  const advancedFilterCount = [filterCat, filterMetal, filterLocation].filter((value) => value !== "all").length + (["in_stock", "reserved", "all"].includes(filterStatus) ? 0 : 1);
+  const activeChips = [
+    q && { key: "q", label: `Search: ${q}` },
+    filterStatus !== "in_stock" && { key: "status", label: filterStatus === "all" ? "All statuses" : filterStatus.replace("_", " ") },
+    filterCat !== "all" && { key: "cat", label: catName[filterCat] ?? "Category" },
+    filterMetal !== "all" && { key: "metal", label: filterMetal },
+    filterLocation !== "all" && { key: "loc", label: locationName[filterLocation] ?? "Location" },
+  ].filter(Boolean) as { key: string; label: string }[];
+  const clearFilters = () => updateUrl({ q: "", status: "", cat: "", metal: "", loc: "" });
+  const actionsFor = (item: Item) => <InventoryItemActions item={item} canWrite={canWrite} onEdit={openEdit} onPrint={openTag} onAdjust={(selected) => { setAdjustItem(selected); setAdjustOpen(true); }} />;
 
   return (
     <AppLayout title="Inventory" actions={canWrite && (
       <Button size="sm" onClick={() => { setEditing(null); setOpen(true); }}><Plus className="mr-1 h-4 w-4" /> New Item</Button>
     )}>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-8" placeholder="Search by name, SKU, QR..." value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="mb-3 space-y-2">
+        <div className="flex gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input className="pl-8" placeholder="Name, item code, old record, QR or barcode" value={q} onChange={(e) => setFilter("q", e.target.value)} />
+          </div>
+          <QRScanButton onScan={(code) => setFilter("q", code)} />
         </div>
-        <QRScanButton onScan={(code) => setQ(code)} />
-        <Select value={filterCat} onValueChange={setFilterCat}>
-          <SelectTrigger className="w-[160px]"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All categories</SelectItem>
-            {cats.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={filterStatus} onValueChange={setFilterStatus}>
-          <SelectTrigger className="w-[140px]"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All status</SelectItem>
-            {STATUSES.map((s) => <SelectItem key={s} value={s}>{s.replace("_", " ")}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        {filtered.length > 0 && filtered.length <= 200 && (
-          <TagPrintDialog items={filtered as any} trigger={<Button variant="outline" size="sm"><Printer className="mr-1 h-4 w-4" /> Print {filtered.length} tags</Button>} />
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-md border bg-card p-0.5" role="group" aria-label="Stock status">
+            {[{ value: "in_stock", label: "In stock" }, { value: "reserved", label: "Reserved" }, { value: "all", label: "All" }].map((option) => (
+              <button key={option.value} type="button" aria-pressed={filterStatus === option.value} onClick={() => setFilter("status", option.value, "in_stock")}
+                className={cn("min-h-8 rounded px-2.5 text-xs font-medium transition-colors", filterStatus === option.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground")}>
+                {option.label}
+              </button>
+            ))}
+          </div>
+
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" size="sm"><SlidersHorizontal className="mr-1.5 h-4 w-4" /> Filters{advancedFilterCount > 0 && <Badge variant="secondary" className="ml-1.5 px-1.5">{advancedFilterCount}</Badge>}</Button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-[min(20rem,calc(100vw-2rem))]">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5"><Label>Category</Label>
+                  <Select value={filterCat} onValueChange={(value) => setFilter("cat", value, "all")}>
+                    <SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All categories</SelectItem>{cats.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5"><Label>Metal</Label>
+                  <Select value={filterMetal} onValueChange={(value) => setFilter("metal", value, "all")}>
+                    <SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All metals</SelectItem>{METALS.map((metal) => <SelectItem key={metal} value={metal} className="capitalize">{metal}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5"><Label>Location</Label>
+                  <Select value={filterLocation} onValueChange={(value) => setFilter("loc", value, "all")}>
+                    <SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All locations</SelectItem>{locs.map((location) => <SelectItem key={location.id} value={location.id}>{location.name}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5"><Label>Detailed status</Label>
+                  <Select value={filterStatus} onValueChange={(value) => setFilter("status", value, "in_stock")}>
+                    <SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All statuses</SelectItem>{STATUSES.map((status) => <SelectItem key={status} value={status} className="capitalize">{status.replace("_", " ")}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </PopoverContent>
+          </Popover>
+
+          <Select value={sort} onValueChange={(value) => setFilter("sort", value, "newest")}>
+            <SelectTrigger className="w-[140px]" aria-label="Sort items"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="newest">Newest first</SelectItem><SelectItem value="code">Item code</SelectItem><SelectItem value="name">Item name</SelectItem><SelectItem value="net_weight">Net weight</SelectItem></SelectContent>
+          </Select>
+
+          <div className="ml-auto flex items-center gap-2">
+            <ToggleGroup type="single" value={unit} onValueChange={(value) => value && updateUrl({ unit: value === "g" ? "" : value }, false)} variant="outline" size="sm" aria-label="Weight unit">
+              <ToggleGroupItem value="g" aria-label="Show grams">g</ToggleGroupItem><ToggleGroupItem value="tola" aria-label="Show tola">Tola</ToggleGroupItem>
+            </ToggleGroup>
+            <ToggleGroup type="single" value={view} onValueChange={(value) => value && changeView(value as "list" | "tiles")} variant="outline" size="sm" aria-label="Inventory layout">
+              <ToggleGroupItem value="list" aria-label="List view"><List className="h-4 w-4" /><span className="ml-1 hidden sm:inline">List</span></ToggleGroupItem>
+              <ToggleGroupItem value="tiles" aria-label="Photo tile view"><LayoutGrid className="h-4 w-4" /><span className="ml-1 hidden sm:inline">Tiles</span></ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+        </div>
+
+        {activeChips.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {activeChips.map((chip) => (
+              <button key={chip.key} type="button" className="inline-flex max-w-full items-center gap-1 rounded-full bg-secondary px-2.5 py-1 text-xs capitalize text-secondary-foreground" onClick={() => setFilter(chip.key, "", chip.key === "status" ? "in_stock" : "")} aria-label={`Remove ${chip.label} filter`}>
+                <span className="truncate">{chip.label}</span><X className="h-3 w-3 shrink-0" />
+              </button>
+            ))}
+            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={clearFilters}>Clear filters</Button>
+          </div>
         )}
-          <Button asChild variant="ghost" size="sm"><Link to={`/tags${filterCat !== "all" ? `?cat=${filterCat}` : ""}`}>Choose tags…</Link></Button>
       </div>
 
       <StatStrip items={[
-        { label: "Items", value: String(totals.count), sub: items.length >= 500 ? "latest 500 loaded" : undefined },
+        { label: "Items", value: String(totals.count), sub: loading ? "Updating full stock list…" : `${items.length} stock records loaded` },
         { label: "Est. value", value: npr(totals.value), sub: "fine wt × today's pure rate + stones" },
-        { label: "Net weight", value: `${totals.weight.toFixed(3)} g`, sub: `${gramsToTola(totals.weight).toFixed(3)} tola` },
-        { label: "Fine weight", value: `${totals.fine.toFixed(3)} g`, sub: `${gramsToTola(totals.fine).toFixed(3)} tola` },
+        { label: "Net weight", value: weight(totals.weight), sub: unit === "g" ? `${gramsToTola(totals.weight).toFixed(3)} tola` : gms(totals.weight) },
+        { label: "Fine weight", value: weight(totals.fine), sub: unit === "g" ? `${gramsToTola(totals.fine).toFixed(3)} tola` : gms(totals.fine) },
       ]} />
 
-      {filtered.length === 0 ? (
-        <Card><CardContent className="flex flex-col items-center gap-2 py-12 text-muted-foreground">
-          <Package className="h-10 w-10 opacity-40" />
-          <p>No items match.</p>
+      {loadError && <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive p-3 text-sm text-destructive"><span>Could not update stock. {loadError}</span><Button variant="outline" size="sm" onClick={() => void load()}>Retry</Button></div>}
+
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+        <span>{filtered.length} matching item{filtered.length === 1 ? "" : "s"}{hasFilters ? " with current filters" : ""}</span>
+        {filtered.length > 0 && filtered.length <= 200 && (
+          <TagPrintDialog items={filtered as any} trigger={<Button variant="outline" size="sm"><Printer className="mr-1 h-4 w-4" /> Print {filtered.length} tags</Button>} />
+        )}
+      </div>
+
+      {loading && items.length === 0 ? (
+        <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">Loading inventory…</CardContent></Card>
+      ) : filtered.length === 0 ? (
+        <Card><CardContent className="flex flex-col items-center gap-3 py-12 text-muted-foreground">
+          <Package className="h-10 w-10 opacity-40" /><p>{items.length ? "No items match these filters." : "No inventory items found."}</p>
+          {hasFilters && <Button variant="outline" size="sm" onClick={clearFilters}>Clear filters</Button>}
         </CardContent></Card>
+      ) : view === "list" ? (
+        <>
+          <div className="hidden max-h-[65vh] overflow-auto rounded-md border bg-card lg:block">
+            <table className="w-full min-w-[980px] caption-bottom text-sm">
+              <thead className="sticky top-0 z-10 bg-card text-muted-foreground"><tr className="border-b">
+                <th className="h-10 px-3 text-left font-medium">Item / code</th><th className="h-10 px-3 text-left font-medium">Category</th><th className="h-10 whitespace-nowrap px-3 text-left font-medium">Metal / purity</th>
+                <th className="h-10 px-3 text-right font-medium">Gross ({unit})</th><th className="h-10 px-3 text-right font-medium">Net ({unit})</th><th className="h-10 px-3 text-right font-medium">Fine ({unit})</th>
+                <th className="h-10 px-3 text-right font-medium">Making</th><th className="h-10 px-3 text-left font-medium">Location</th><th className="h-10 px-3 text-left font-medium">Status</th><th className="w-12" />
+              </tr></thead>
+              <tbody>{paged.items.map((item) => (
+                <tr key={item.id} className="border-b transition-colors last:border-0 hover:bg-muted/50">
+                  <td className="min-w-44 px-3 py-2"><Link to={`/inventory/${item.id}`} className="block truncate font-medium hover:underline">{item.name}</Link><div className="font-mono text-xs text-muted-foreground">{item.sku}{item.legacy_code && <span className="font-sans"> · {item.legacy_code}</span>}</div></td>
+                  <td className="px-3 py-2">{catName[item.category_id ?? ""] ?? "—"}</td><td className="whitespace-nowrap px-3 py-2 capitalize">{item.metal} {item.purity}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{weight(item.gross_weight)}</td><td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums">{weight(item.net_weight)}</td><td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{weight(item.fine_weight)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{npr(item.making_charge, { withSymbol: false })}</td><td className="px-3 py-2">{locationName[item.location_id ?? ""] ?? "—"}</td>
+                  <td className="px-3 py-2"><Badge variant={item.status === "in_stock" ? "default" : "outline"} className="whitespace-nowrap capitalize">{item.status.replace("_", " ")}</Badge></td><td className="px-1 py-1">{actionsFor(item)}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+          <div className="divide-y rounded-md border bg-card lg:hidden">{paged.items.map((item) => (
+            <div key={item.id} className="flex min-h-20 items-start gap-2 p-3">
+              <Link to={`/inventory/${item.id}`} className="min-w-0 flex-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <div className="flex items-start justify-between gap-2"><span className="truncate text-sm font-medium">{item.name}</span><Badge variant={item.status === "in_stock" ? "default" : "outline"} className="shrink-0 capitalize">{item.status.replace("_", " ")}</Badge></div>
+                <div className="mt-0.5 font-mono text-xs text-muted-foreground">{item.sku}{item.legacy_code && <span className="font-sans"> · {item.legacy_code}</span>}</div>
+                <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs"><span className="capitalize text-muted-foreground">{item.metal} {item.purity}</span><span className="tabular-nums">Net <strong>{weight(item.net_weight)}</strong></span></div>
+              </Link>
+              {actionsFor(item)}
+            </div>
+          ))}</div>
+        </>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {filtered.map((it) => (
-            <Card key={it.id} className="overflow-hidden transition hover:shadow-md">
-              <CardContent className="p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <Link to={`/inventory/${it.id}`} className="block font-medium hover:underline truncate">{it.name}</Link>
-                    <div className="text-xs text-muted-foreground">{it.sku}</div>
-                  </div>
-                  <Badge variant={it.status === "in_stock" ? "default" : "outline"} className="capitalize">{it.status.replace("_", " ")}</Badge>
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-1 text-xs">
-                  <div className="text-muted-foreground">Metal</div><div className="capitalize text-right">{it.metal} {it.purity}</div>
-                  <div className="text-muted-foreground">Gross</div><div className="text-right">{gms(it.gross_weight)}</div>
-                  <div className="text-muted-foreground">Net</div><div className="text-right">{gms(it.net_weight)}<div className="text-[10px] text-muted-foreground">{gramsToTola(it.net_weight).toFixed(4)} tola</div></div>
-                  <div className="text-muted-foreground">Fine</div><div className="text-right">{gms(it.fine_weight)}</div>
-                  <div className="text-muted-foreground">Making</div><div className="text-right">{npr(it.making_charge, { withSymbol: false })}</div>
-                </div>
-                <div className="mt-3 flex gap-2">
-                  <Button size="sm" variant="outline" asChild className="flex-1"><Link to={`/inventory/${it.id}`}><QrCode className="mr-1 h-3.5 w-3.5" /> Tag</Link></Button>
-                  {canWrite && (
-                    <Button size="sm" variant="ghost" onClick={() => { setEditing(it); setOpen(true); }}>Edit</Button>
-                  )}
-                  {canWrite && ["in_stock", "reserved"].includes(it.status) && (
-                    <WeightAdjustmentDialog item={it} onDone={load} trigger={<Button size="sm" variant="ghost">Adjust wt</Button>} />
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{paged.items.map((item) => (
+          <Card key={item.id} className="overflow-hidden transition hover:shadow-md">
+            <div className="relative flex aspect-[4/3] items-center justify-center bg-muted text-muted-foreground"><Package className="h-10 w-10 opacity-30" />{tileImages[item.id] && <img src={tileImages[item.id]} alt={item.name} className="absolute inset-0 h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} />}</div>
+            <CardContent className="p-3">
+              <div className="flex items-start justify-between gap-2"><div className="min-w-0"><Link to={`/inventory/${item.id}`} className="block truncate font-medium hover:underline">{item.name}</Link><div className="text-xs text-muted-foreground">{item.sku}{item.legacy_code && ` · ${item.legacy_code}`}</div></div>{actionsFor(item)}</div>
+              <div className="mt-2 flex items-center justify-between gap-2"><Badge variant={item.status === "in_stock" ? "default" : "outline"} className="capitalize">{item.status.replace("_", " ")}</Badge><span className="text-sm capitalize">{item.metal} {item.purity}</span></div>
+              <div className="mt-2 grid grid-cols-2 gap-1 text-xs"><span className="text-muted-foreground">Gross</span><span className="text-right tabular-nums">{weight(item.gross_weight)}</span><span className="text-muted-foreground">Net</span><span className="text-right font-medium tabular-nums">{weight(item.net_weight)}</span><span className="text-muted-foreground">Fine</span><span className="text-right tabular-nums">{weight(item.fine_weight)}</span><span className="text-muted-foreground">Making</span><span className="text-right tabular-nums">{npr(item.making_charge, { withSymbol: false })}</span></div>
+            </CardContent>
+          </Card>
+        ))}</div>
+      )}
+
+      {filtered.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border bg-card p-2 text-sm">
+          <span className="px-1 text-muted-foreground">Showing {paged.start}–{paged.end} of {filtered.length}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={String(pageSize)} onValueChange={(value) => updateUrl({ per: value === "50" ? "" : value })}><SelectTrigger className="h-9 w-[110px]" aria-label="Items per page"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="50">50 / page</SelectItem><SelectItem value="100">100 / page</SelectItem></SelectContent></Select>
+            <Button variant="outline" size="icon" className="h-9 w-9" disabled={paged.page <= 1} onClick={() => updateUrl({ page: String(paged.page - 1) }, false)} aria-label="Previous page"><ChevronLeft className="h-4 w-4" /></Button>
+            <span className="min-w-20 text-center tabular-nums">Page {paged.page} / {paged.pageCount}</span>
+            <Button variant="outline" size="icon" className="h-9 w-9" disabled={paged.page >= paged.pageCount} onClick={() => updateUrl({ page: String(paged.page + 1) }, false)} aria-label="Next page"><ChevronRight className="h-4 w-4" /></Button>
+          </div>
         </div>
       )}
 
-      <ItemDialog
-        open={open} onOpenChange={setOpen}
-        editing={editing} cats={cats} locs={locs}
+      <ItemDialog open={open} onOpenChange={setOpen} editing={editing} cats={cats} locs={locs}
         onSaved={(created) => {
-          setOpen(false); load();
+          setOpen(false); void load();
           if (!created) return;
-          if (localStorage.getItem(PRINT_AFTER_KEY) === "1") setTagItem(created);
-          else toast(`Item created (${created.sku})`, {
-            description: "Print a tag for this item now?",
-            action: { label: "Print tag", onClick: () => setTagItem(created) },
-            duration: 12000,
-          });
-        }}
-      />
-      {tagItem && (
-        <TagPrintDialog items={[tagItem as any]} trigger={null} open onOpenChange={(o) => { if (!o) setTagItem(null); }}
-          onPrinted={async () => {
-            const { data: u } = await supabase.auth.getUser();
-            if (u.user) await supabase.from("inventory_tag_prints").insert({ item_id: tagItem.id, copies: 1, printed_by: u.user.id });
-          }} />
-      )}
+          if (localStorage.getItem(PRINT_AFTER_KEY) === "1") openTag(created);
+          else toast(`Item created (${created.sku})`, { description: "Print a tag for this item now?", action: { label: "Print tag", onClick: () => openTag(created) }, duration: 12000 });
+        }} />
+      {adjustItem && <WeightAdjustmentDialog item={adjustItem} trigger={null} open={adjustOpen} onOpenChange={setAdjustOpen} onDone={() => void load()} />}
+      {tagItem && <TagPrintDialog key={tagItem.id} items={[tagItem as any]} trigger={null} open={tagOpen} onOpenChange={setTagOpen}
+        onPrinted={async () => {
+          const { data: u } = await supabase.auth.getUser();
+          if (u.user) await supabase.from("inventory_tag_prints").insert({ item_id: tagItem.id, copies: 1, printed_by: u.user.id });
+        }} />}
     </AppLayout>
   );
 }
