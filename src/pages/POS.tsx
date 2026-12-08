@@ -199,6 +199,8 @@ function PosScreen({ reload }: { reload: () => void }) {
   const [fineRates, setFineRates] = useState<FineRates>({});
   useEffect(() => { fetchLatestFineRates().then(setFineRates); }, []);
   const [targetTotal, setTargetTotal] = useState<string>(d.targetTotal ?? "");
+  // Staff's pick between "customer pays" and "refund to customer"; null follows the bill.
+  const [targetChoice, setTargetChoice] = useState<"pay" | "refund" | null>(null);
   const [payments, setPayments] = useState<PayLine[]>(d.payments ?? [{ method: "cash", amount: 0 }]);
   const [notes, setNotes] = useState(d.notes ?? "");
   const [advanceList, setAdvanceList] = useState<{ amount: number; method: string; paid_at: string }[]>([]);
@@ -537,13 +539,13 @@ function PosScreen({ reload }: { reload: () => void }) {
 
   // A round-off only belongs to the amount it was solved for: drop it when the cart changes.
   const cartSignature = cart.map((r) => `${r.description}:${r.line_total}`).join("|");
-  useEffect(() => { setRoundOff(0); setTargetTotal(""); }, [cartSignature]);
+  useEffect(() => { setRoundOff(0); setTargetTotal(""); setTargetChoice(null); }, [cartSignature]);
   // The mount-time signature effect above wipes the round-off; put the recovered
   // one back so a restored bill still lands on the amount it was solved for.
   useEffect(() => {
     if (billMode === "fresh" || !restorable) return;
     if (d.roundOff) setRoundOff(d.roundOff);
-    if (d.targetTotal) setTargetTotal(d.targetTotal);
+    if (d.targetTotal !== undefined && d.targetTotal !== "") setTargetTotal(d.targetTotal);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -618,25 +620,37 @@ function PosScreen({ reload }: { reload: () => void }) {
     : null, [totalOldGoldCredit, cart, oldGoldMetal, fineRates]);
 
 
+  // A refund can only come out of old metal or an advance already on the bill.
+  const targetCredits = round2(totalOldGoldCredit + advanceRequested);
+  const canTargetRefund = targetCredits > 0;
+  const targetMode: "pay" | "refund" = !canTargetRefund ? "pay" : targetChoice ?? (refundDue > 0 ? "refund" : "pay");
+
   function applyTargetTotal() {
-    const t = Number(targetTotal);
-    if (!t || t <= 0) return toast.error(refundDue > 0 ? "Enter target refund amount" : "Enter target net payable amount");
+    const t = round2(Number(targetTotal));
+    if (targetTotal.trim() === "" || !isFinite(t) || t < 0) {
+      return toast.error(targetMode === "refund" ? "Enter the refund amount" : "Enter the amount the customer should pay (0 is allowed)");
+    }
     const taxOpts = {
       subtotal, stonesTotal, oldGoldCredit: totalOldGoldCredit,
       vatRate: settings.vat_rate, vatEnabled: settings.vat_enabled, sdTaxRate: settings.sd_tax_rate,
     };
-    const refundMode = refundDue > 0;
+    // Handing back nothing is the same as the customer paying nothing.
+    const refundMode = targetMode === "refund" && t > 0;
     // In refund mode the target is the money handed back, otherwise it is the net payable.
     // The solver snaps the discount to the paisa grid and absorbs the unreachable
     // remainder (taxes scale the discount) into a signed round-off, so the bill matches exactly.
     if (refundMode) {
+      if (t > targetCredits + 0.005) {
+        toast.warning(`Cannot refund ${npr(t)} — the most that can be handed back is ${npr(targetCredits)} (old metal plus advance on this bill)`);
+        return;
+      }
       const sol = solveTargetRefund({ ...taxOpts, advanceApplied: advanceRequested, targetRefund: t });
       if (!sol.reachable) {
         const best = refundDueOfCredits(
           computeInvoiceTaxes({ ...taxOpts, discount: sol.discount }).grossTotal,
           round2(totalOldGoldCredit + advanceRequested),
         );
-        toast.warning(`Cannot reach a refund of ${npr(t)} — the most refundable without a discount is ${npr(best)}`);
+        toast.warning(`Cannot reach a refund of ${npr(t)} — the closest possible is ${npr(best)}`);
         return;
       }
       setDiscount(sol.discount);
@@ -655,7 +669,10 @@ function PosScreen({ reload }: { reload: () => void }) {
     setDiscount(sol.discount);
     setRoundOff(sol.roundOff);
     const reachedNet = netPayableOf(sol.reached, Math.min(advanceRequested, sol.reached));
-    toast.success(`Discount set to ${npr(sol.discount)} for a net payable of ${npr(reachedNet)}${sol.roundOff ? ` (incl. ${npr(Math.abs(sol.roundOff))} round-off)` : ""}`);
+    const roundNote = sol.roundOff ? ` (incl. ${npr(Math.abs(sol.roundOff))} round-off)` : "";
+    toast.success(reachedNet <= 0.004
+      ? `Discount set to ${npr(sol.discount)} — nothing left to pay${roundNote}`
+      : `Discount set to ${npr(sol.discount)} for a net payable of ${npr(reachedNet)}${roundNote}`);
   }
 
 
@@ -1618,23 +1635,40 @@ function PosScreen({ reload }: { reload: () => void }) {
 
 
             <div className="rounded-md border bg-muted/40 p-2">
-              <Label className="text-xs">
-                {refundDue > 0 ? "Refund should come to" : "Bill should come to"}
+              <Label className="text-xs" htmlFor="target-amount">
+                {targetMode === "refund" ? "Refund should come to" : "Bill should come to"}
               </Label>
+              {canTargetRefund && (
+                <div className="mt-1 grid grid-cols-2 gap-1" role="group" aria-label="What the amount means">
+                  <Button type="button" size="sm" className="h-8 text-xs" aria-pressed={targetMode === "pay"}
+                    variant={targetMode === "pay" ? "default" : "outline"}
+                    onClick={() => { setTargetChoice("pay"); setTargetTotal(""); }}>Customer pays</Button>
+                  <Button type="button" size="sm" className="h-8 text-xs" aria-pressed={targetMode === "refund"}
+                    variant={targetMode === "refund" ? "default" : "outline"}
+                    onClick={() => { setTargetChoice("refund"); setTargetTotal(""); }}>Refund to customer</Button>
+                </div>
+              )}
               <div className="mt-1 flex gap-2">
-                <NumberField placeholder="e.g. 150000" value={targetTotal} onChange={(v) => setTargetTotal(v ? String(v) : "")} />
+                <Input id="target-amount" inputMode="decimal"
+                  placeholder={targetMode === "refund" ? "e.g. 500" : "e.g. 150000 or 0"}
+                  value={targetTotal}
+                  onChange={(e) => {
+                    const [int, ...frac] = e.target.value.replace(/[^0-9.]/g, "").split(".");
+                    setTargetTotal(frac.length ? `${int}.${frac.join("").slice(0, 2)}` : int);
+                  }}
+                  onKeyDown={(e) => { if (e.key === "Enter") applyTargetTotal(); }} />
                 <Button size="sm" variant="secondary" onClick={applyTargetTotal}>Apply</Button>
               </div>
               <p className="mt-1 text-[11px] text-muted-foreground">
-                {refundDue > 0
-                  ? `Sets the discount so the money handed back equals this amount, after the ${npr(advanceRequested)} advance covers the bill.`
+                {targetMode === "refund"
+                  ? `Sets the discount so this amount is handed back to the customer. Most possible: ${npr(targetCredits)}.`
                   : appliedAdvance > 0
-                    ? `Sets the discount so the customer pays this amount now, after the ${npr(appliedAdvance)} cash advance.`
-                    : "Sets the discount so the customer pays exactly this amount."}
+                    ? `Sets the discount so the customer pays this amount now, after the ${npr(appliedAdvance)} cash advance. Enter 0 to write off the remainder.`
+                    : "Sets the discount so the customer pays exactly this amount. Enter 0 to write off the remainder."}
               </p>
               {(discount > 0 || roundOff !== 0) && (
                 <Button size="sm" variant="ghost" className="mt-1 h-7 px-2 text-[11px]"
-                  onClick={() => { setDiscount(0); setRoundOff(0); setTargetTotal(""); }}>
+                  onClick={() => { setDiscount(0); setRoundOff(0); setTargetTotal(""); setTargetChoice(null); }}>
                   Undo — clear discount &amp; round-off
                 </Button>
               )}

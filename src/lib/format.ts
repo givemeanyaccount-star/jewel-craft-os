@@ -345,18 +345,26 @@ export function discountForTargetTotal(opts: {
   sdTaxRate?: number;
 }): number {
   const subtotal = Math.max(0, opts.subtotal || 0);
-  const target = round2(Math.max(0, opts.targetTotal || 0));
+  // Solve on the bill value before the old metal credit: the net total is floored at 0
+  // once the credit covers the bill, so a target of 0 would otherwise accept any
+  // discount in that flat region and write off more than the customer owed.
+  const target = targetGrossOf(opts);
   if (subtotal <= 0) return 0;
-  const totalAt = (discount: number) => computeInvoiceTaxes({ ...opts, discount, roundOff: 0 }).total;
+  const grossAt = (discount: number) => computeInvoiceTaxes({ ...opts, discount, roundOff: 0 }).grossTotal;
   // binary search for discount in [0, subtotal]
   let lo = 0, hi = subtotal, best = 0;
   for (let i = 0; i < 60; i++) {
     const mid = (lo + hi) / 2;
-    const t = totalAt(mid);
-    if (t > target) lo = mid; else { hi = mid; best = mid; }
-    if (Math.abs(t - target) < 0.005) { best = mid; break; }
+    const g = grossAt(mid);
+    if (g > target) lo = mid; else { hi = mid; best = mid; }
+    if (Math.abs(g - target) < 0.005) { best = mid; break; }
   }
-  return snapDiscount(best, subtotal, target, totalAt);
+  return snapDiscount(best, subtotal, target, grossAt);
+}
+
+/** Bill value (before the old metal credit) at which the net total equals the target. */
+function targetGrossOf(opts: { oldGoldCredit?: number; targetTotal: number }): number {
+  return round2(Math.max(0, Number(opts.oldGoldCredit) || 0) + Math.max(0, Number(opts.targetTotal) || 0));
 }
 
 /** A solved discount plus the sub-rupee round-off that lands the bill exactly on the target. */
@@ -384,10 +392,9 @@ export function solveTargetTotal(opts: {
   vatEnabled?: boolean;
   sdTaxRate?: number;
 }): TargetSolution {
-  const target = round2(Math.max(0, opts.targetTotal || 0));
   const discount = discountForTargetTotal(opts);
-  const reachedRaw = computeInvoiceTaxes({ ...opts, discount, roundOff: 0 }).total;
-  const residual = round2(target - reachedRaw);
+  const grossRaw = computeInvoiceTaxes({ ...opts, discount, roundOff: 0 }).grossTotal;
+  const residual = round2(targetGrossOf(opts) - grossRaw);
   const reachable = Math.abs(residual) < 1;
   const roundOff = reachable ? residual : 0;
   const reached = computeInvoiceTaxes({ ...opts, discount, roundOff }).total;

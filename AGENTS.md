@@ -12,3 +12,4 @@
 
 - Tag printing lives at /tags (Stock nav) using TagPrintDialog; prints are logged to inventory_tag_prints when sent, so "not yet printed" filtering works even though physical output can't be confirmed.
 - Tag label sizes live in TAG_STOCKS (tagTemplate.ts); the template stores the chosen stock and reuses the same two field zones, so layouts work on every label type.
+- POS target amounts solve on the bill value before old metal credit (solveTargetTotal / solveTargetRefund); the net total is floored at zero, so solving on it over-discounts a zero target.

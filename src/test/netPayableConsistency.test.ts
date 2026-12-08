@@ -574,3 +574,58 @@ describe("old metal worth more than the bill", () => {
     expect(rec.oldMetalValue).toBe(30000);
   });
 });
+
+describe("target of zero and refund-by-discount", () => {
+  const rates = { vatRate: 13, vatEnabled: false, sdTaxRate: 0.5 };
+  const payable = (o: any, sol: any, advance = 0) => {
+    const tax = computeInvoiceTaxes({ ...o, discount: sol.discount, roundOff: sol.roundOff });
+    return { tax, net: Math.round(Math.max(0, tax.total - advance) * 100) / 100 };
+  };
+
+  it.each([
+    ["old metal only", { subtotal: 200350, stonesTotal: 0, oldGoldCredit: 200000 }, 0],
+    ["advance only", { subtotal: 50210, stonesTotal: 0, oldGoldCredit: 0 }, 50000],
+    ["old metal and advance", { subtotal: 260480, stonesTotal: 0, oldGoldCredit: 200000 }, 60000],
+    ["bill with stones", { subtotal: 215000, stonesTotal: 15000, oldGoldCredit: 150000, vatEnabled: true }, 65000],
+  ])("customer pays 0 with %s writes off only the remainder", (_n, o: any, advance: number) => {
+    const opts = { ...rates, ...o };
+    const before = computeInvoiceTaxes(opts);
+    const owed = Math.round((before.total - advance) * 100) / 100;
+    expect(owed).toBeGreaterThan(0);
+    const sol = solveTargetTotal({ ...opts, targetTotal: advance });
+    expect(sol.reachable).toBe(true);
+    const { tax, net } = payable(opts, sol, advance);
+    expect(net).toBe(0);
+    // Nothing is due back: the bill lands exactly on the credits, not below them.
+    expect(tax.creditUnused).toBe(0);
+    expect(tax.total).toBe(advance);
+    // The write-off is about what was owed, never a large slice of the bill.
+    expect(sol.discount).toBeLessThanOrEqual(owed + 1);
+  });
+
+  it("payable 10 with old metal, refund 500 → discount about 510", () => {
+    const opts = { ...rates, sdTaxRate: 0, subtotal: 200010, stonesTotal: 0, oldGoldCredit: 200000 };
+    expect(computeInvoiceTaxes(opts).total).toBe(10);
+    const sol = solveTargetRefund({ ...opts, advanceApplied: 0, targetRefund: 500 });
+    expect(sol.reachable).toBe(true);
+    expect(sol.reached).toBe(500);
+    expect(sol.discount).toBe(510);
+    expect(computeInvoiceTaxes({ ...opts, discount: sol.discount, roundOff: sol.roundOff }).creditUnused).toBe(500);
+  });
+
+  it.each([
+    ["advance", { subtotal: 50010, stonesTotal: 0, oldGoldCredit: 0 }, 50000],
+    ["old metal and advance", { subtotal: 250010, stonesTotal: 0, oldGoldCredit: 200000 }, 50000],
+  ])("refund 500 from a bill with an amount to pay, with %s", (_n, o: any, advance: number) => {
+    const opts = { ...rates, ...o };
+    const sol = solveTargetRefund({ ...opts, advanceApplied: advance, targetRefund: 500 });
+    expect(sol.reachable).toBe(true);
+    expect(sol.reached).toBe(500);
+  });
+
+  it("refuses a refund larger than old metal plus advance", () => {
+    const opts = { ...rates, subtotal: 30000, stonesTotal: 0, oldGoldCredit: 10000 };
+    const sol = solveTargetRefund({ ...opts, advanceApplied: 5000, targetRefund: 15001 });
+    expect(sol.reachable).toBe(false);
+  });
+});
