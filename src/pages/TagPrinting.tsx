@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Printer, Search, Tag, X } from "lucide-react";
+import { Palette, Printer, Search, Tag, X } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -74,7 +74,11 @@ export default function TagPrinting() {
   }
 
   return (
-    <AppLayout title="Print Tags">
+    <AppLayout title="Print Tags" actions={
+      <Button size="sm" variant="ghost" className="h-8 gap-1 text-muted-foreground hover:text-foreground" aria-label="Tag Designer" onClick={() => setDesignOpen(true)}>
+        <Palette className="h-4 w-4" /><span className="hidden sm:inline">Tag Designer</span>
+      </Button>
+    }>
       <TagPrintDialog items={[]} trigger={null} open={designOpen} onOpenChange={(o) => { setDesignOpen(o); if (!o && designer) setF("design", ""); }} />
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
