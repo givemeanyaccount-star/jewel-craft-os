@@ -9,6 +9,7 @@ import { RateCard, RatePoint } from "@/components/dashboard/RateCard";
 import { RateTrendChart } from "@/components/dashboard/RateTrendChart";
 import { VolumeChart, VolumePoint } from "@/components/dashboard/VolumeChart";
 import { ActivityLog, ActivityEntry } from "@/components/dashboard/ActivityLog";
+import { MarketNews, TrendingDesigns, WorldRates, useMarketFeed } from "@/components/dashboard/MarketPanels";
 import {
   MissingIdCard,
   OutstandingCreditCard,
@@ -45,6 +46,7 @@ export default function Dashboard() {
   const { hasPermission } = usePermission();
   const badges = useNavBadges();
   const [stats, setStats] = useState<Stats | null>(null);
+  const market = useMarketFeed();
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const [repairCounts, setRepairCounts] = useState<Record<string, number>>({});
   const [missingIdCount, setMissingIdCount] = useState(0);
@@ -269,6 +271,8 @@ export default function Dashboard() {
           </div>
         </div>
 
+        <WorldRates state={market} />
+
         {/* Ops & alerts */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           <OutstandingCreditCard amount={stats?.pendingBalance ?? 0} customers={stats?.creditCustomers ?? 0} />
@@ -288,15 +292,16 @@ export default function Dashboard() {
           )}
         </div>
 
-        {/* Chart + activity */}
-        <div className="grid items-stretch gap-4 xl:grid-cols-3">
-          <div className="xl:col-span-1">
+        {/* Chart + market news + designs, then slim activity line */}
+        <div className="grid items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="md:col-span-2 xl:col-span-1">
             <VolumeChart data={volume} />
           </div>
-          <div className="xl:col-span-2">
-            <ActivityLog entries={activity} />
-          </div>
+          <MarketNews state={market} />
+          <TrendingDesigns state={market} />
         </div>
+
+        <ActivityLog entries={activity} />
       </div>
 
       {hasPermission("metal_rate_manage") && (

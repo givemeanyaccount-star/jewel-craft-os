@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { npr } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -37,14 +38,26 @@ export function ActivityLog({ entries }: { entries: ActivityEntry[] }) {
     [entries, filter]
   );
 
+  const [open, setOpen] = useState(false);
+  const latest = entries[0];
+
   return (
-    <Card className="flex h-full flex-col">
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 py-3">
-        <CardTitle className="text-xs font-bold uppercase tracking-[0.18em] text-muted-foreground">
-          Recent invoices &amp; purchases
-        </CardTitle>
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-0.5 rounded-full border border-border/60 bg-muted/40 p-0.5">
+    <>
+      <button type="button" onClick={() => setOpen(true)}
+        className="flex w-full items-center gap-3 rounded-lg border bg-card px-4 py-2.5 text-left text-sm hover:bg-muted/50">
+        <span className="font-semibold">Recent activity</span>
+        <span className="min-w-0 flex-1 truncate text-muted-foreground">
+          {latest ? `${BADGE[latest.kind].label} ${latest.ref} · ${latest.party} · ${npr(latest.amount)}` : "No activity yet"}
+        </span>
+        <span className="shrink-0 text-xs text-muted-foreground">{entries.length} recent</span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col gap-0 p-0">
+          <DialogHeader className="space-y-2 border-b px-4 py-3">
+            <DialogTitle>Recent invoices &amp; purchases</DialogTitle>
+            <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+              <div className="flex items-center gap-0.5 rounded-full border border-border/60 bg-muted/40 p-0.5">
             {FILTERS.map((f) => {
               const count = f.key === "all" ? entries.length : entries.filter((e) => e.kind === f.key).length;
               return (
@@ -65,12 +78,12 @@ export function ActivityLog({ entries }: { entries: ActivityEntry[] }) {
               );
             })}
           </div>
-          <Button asChild size="sm" variant="outline">
-            <Link to="/invoices">View all</Link>
-          </Button>
-        </div>
-      </CardHeader>
-      <CardContent className="flex-1 overflow-y-auto p-0">
+              <Button asChild size="sm" variant="outline">
+                <Link to="/invoices">View all</Link>
+              </Button>
+            </div>
+          </DialogHeader>
+          <div className="flex-1 overflow-y-auto">
         {shown.length === 0 ? (
           <p className="p-6 text-sm text-muted-foreground">No activity yet.</p>
         ) : (
@@ -98,7 +111,9 @@ export function ActivityLog({ entries }: { entries: ActivityEntry[] }) {
             })}
           </div>
         )}
-      </CardContent>
-    </Card>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

@@ -78,6 +78,13 @@
       "when": 1795503608706,
       "tag": "0010_inventory_tag_prints",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796743098263,
+      "tag": "0011_create_market_feed",
+      "breakpoints": true
     }
   ]
 }

@@ -13,3 +13,4 @@
 - Tag printing lives at /tags (Stock nav) using TagPrintDialog; prints are logged to inventory_tag_prints when sent, so "not yet printed" filtering works even though physical output can't be confirmed.
 - Tag label sizes live in TAG_STOCKS (tagTemplate.ts); the template stores the chosen stock and reuses the same two field zones, so layouts work on every label type.
 - POS target amounts solve on the bill value before old metal credit (solveTargetTotal / solveTargetRefund); the net total is floored at zero, so solving on it over-discounts a zero target.
+- Dashboard market info (world prices, USD/NPR, news, design articles) is fetched only by the market-feed edge function from free public feeds and cached in market_feed; it is reference-only and never feeds billing rates.

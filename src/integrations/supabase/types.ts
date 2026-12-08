@@ -28,6 +28,7 @@ export type Database = {
           vat_rate: number
           weight_tolerance_grams: number
         }
+        ComputedFields: never
         Insert: {
           allow_custom_purity?: boolean
           created_at?: string
@@ -62,17 +63,18 @@ export type Database = {
           actor_email: string | null
           actor_id: string | null
           created_at: string
-          details: Json
+          details: NonNullable<Json>
           id: string
           target_email: string | null
           target_user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_email?: string | null
           actor_id?: string | null
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           target_email?: string | null
           target_user_id?: string | null
@@ -82,7 +84,7 @@ export type Database = {
           actor_email?: string | null
           actor_id?: string | null
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           target_email?: string | null
           target_user_id?: string | null
@@ -99,6 +101,7 @@ export type Database = {
           sku_prefix: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -140,6 +143,7 @@ export type Database = {
           terms_np: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string
           created_at?: string
@@ -200,6 +204,7 @@ export type Database = {
           payment_id: string | null
           reason: string | null
         }
+        ComputedFields: never
         Insert: {
           actor_email?: string | null
           actor_id?: string | null
@@ -255,6 +260,7 @@ export type Database = {
           photo_url: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           balance?: number
@@ -299,6 +305,7 @@ export type Database = {
           prefix: string
           year: number
         }
+        ComputedFields: never
         Insert: {
           last_value?: number
           prefix: string
@@ -322,6 +329,7 @@ export type Database = {
           opening_books: Json | null
           starts_on: string
         }
+        ComputedFields: never
         Insert: {
           activated_at?: string | null
           bs_year: number
@@ -374,6 +382,7 @@ export type Database = {
           wastage_type: Database["public"]["Enums"]["wastage_type"]
           wastage_value: number
         }
+        ComputedFields: never
         Insert: {
           barcode?: string | null
           category_id?: string | null
@@ -457,6 +466,7 @@ export type Database = {
           printed_at: string
           printed_by: string
         }
+        ComputedFields: never
         Insert: {
           copies?: number
           id?: string
@@ -511,6 +521,7 @@ export type Database = {
           tolerance_grams: number | null
           within_tolerance: boolean
         }
+        ComputedFields: never
         Insert: {
           ai_reviewed_at?: string | null
           ai_risk_level?: string | null
@@ -607,6 +618,7 @@ export type Database = {
           wastage_type: string | null
           weight: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description: string
@@ -720,6 +732,7 @@ export type Database = {
           vat_amount: number
           vat_rate: number
         }
+        ComputedFields: never
         Insert: {
           amount_paid?: number
           balance_due?: number
@@ -828,6 +841,7 @@ export type Database = {
           source_type: string
           wastage_grams: number
         }
+        ComputedFields: never
         Insert: {
           accrued_at?: string
           amount?: number
@@ -880,6 +894,7 @@ export type Database = {
           payment_date: string
           reference: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -927,6 +942,7 @@ export type Database = {
           specialty: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           default_wastage_type?: string
@@ -965,6 +981,7 @@ export type Database = {
           notes: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -981,6 +998,28 @@ export type Database = {
         }
         Relationships: []
       }
+      market_feed: {
+        Row: {
+          fetched_at: string
+          kind: string
+          last_error: string | null
+          payload: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          fetched_at?: string
+          kind: string
+          last_error?: string | null
+          payload?: NonNullable<Json>
+        }
+        Update: {
+          fetched_at?: string
+          kind?: string
+          last_error?: string | null
+          payload?: NonNullable<Json>
+        }
+        Relationships: []
+      }
       metal_rates: {
         Row: {
           created_at: string
@@ -992,6 +1031,7 @@ export type Database = {
           rate_per_gram: number
           source: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1042,6 +1082,7 @@ export type Database = {
           total_amount: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1135,6 +1176,7 @@ export type Database = {
           status: Database["public"]["Enums"]["order_item_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           batch_no?: number
           created_at?: string
@@ -1222,6 +1264,7 @@ export type Database = {
           status: Database["public"]["Enums"]["order_item_status"]
           stone_weight: number | null
         }
+        ComputedFields: never
         Insert: {
           changed_at?: string
           changed_by?: string | null
@@ -1313,6 +1356,7 @@ export type Database = {
           wastage_input: number
           wastage_type: Database["public"]["Enums"]["wastage_type"]
         }
+        ComputedFields: never
         Insert: {
           billed_qty?: number
           category_id?: string | null
@@ -1462,6 +1506,7 @@ export type Database = {
           status: Database["public"]["Enums"]["order_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           advance_paid?: number
           cancel_reason?: string | null
@@ -1518,6 +1563,7 @@ export type Database = {
           paid_at: string
           reference: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -1579,10 +1625,11 @@ export type Database = {
           owner_name: string
           source_id: string | null
           source_kind: string
-          state: Json
+          state: NonNullable<Json>
           total: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           customer_name?: string | null
@@ -1593,7 +1640,7 @@ export type Database = {
           owner_name?: string
           source_id?: string | null
           source_kind?: string
-          state?: Json
+          state?: NonNullable<Json>
           total?: number
           updated_at?: string
         }
@@ -1607,7 +1654,7 @@ export type Database = {
           owner_name?: string
           source_id?: string | null
           source_kind?: string
-          state?: Json
+          state?: NonNullable<Json>
           total?: number
           updated_at?: string
         }
@@ -1622,6 +1669,7 @@ export type Database = {
           updated_at: string
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           full_name?: string | null
@@ -1656,6 +1704,7 @@ export type Database = {
           stone_weight: number
           total_cost: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           gross_weight?: number
@@ -1710,6 +1759,7 @@ export type Database = {
           total_amount: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1769,6 +1819,7 @@ export type Database = {
           wastage_type: string | null
           weight: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description: string
@@ -1855,6 +1906,7 @@ export type Database = {
           vat_amount: number
           vat_rate: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1927,6 +1979,7 @@ export type Database = {
           status: Database["public"]["Enums"]["repair_status"]
           stone_weight_out: number | null
         }
+        ComputedFields: never
         Insert: {
           changed_at?: string
           changed_by?: string | null
@@ -1993,6 +2046,7 @@ export type Database = {
           stone_weight_out: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           estimated_cost?: number
@@ -2067,6 +2121,7 @@ export type Database = {
           special_notes: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -2110,6 +2165,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           allowed?: boolean
           created_at?: string
@@ -2145,6 +2201,7 @@ export type Database = {
           return_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string
@@ -2231,6 +2288,7 @@ export type Database = {
           voided_at: string | null
           voided_by: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -2305,6 +2363,7 @@ export type Database = {
           phone: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           city?: string | null
@@ -2338,6 +2397,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2435,7 +2495,10 @@ export type Database = {
         Args: { _approve: boolean; _id: string; _note: string }
         Returns: undefined
       }
-      rollover_fiscal_books: { Args: never; Returns: number }
+      rollover_fiscal_books: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       set_weight_tolerance: { Args: { _grams: number }; Returns: undefined }
       user_has_permission: {
         Args: { _perm: string; _uid: string }
