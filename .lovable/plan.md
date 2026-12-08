@@ -32,7 +32,8 @@ Make **Stock → Inventory** faster to scan and operate: a compact scrollable li
 - Retain the item count, estimated value, net weight and fine weight summary, visually connected to the filtered results.
 - Add a result-range control with 50/100 items per page instead of presenting every row at once.
 - Load the full accessible inventory in batches so filtering and totals are not silently limited to the latest 500 records; keep an explicit loading/error state.
-- Consolidate the current filtered-tag and choose-tag actions into one clear **Print tags** action that opens the existing tag-printing workflow with the current category/filter context.
+- Remove **Choose tags…** from Inventory; the sidebar’s **Print Tags** page remains the full batch-printing workflow, while Inventory keeps its direct **Print [n] tags** shortcut for filtered results.
+- Remove the duplicate **Tag design** button from the Print Tags page header. The sidebar’s **Tag Designer** link will continue opening the designer directly.
 
 ### 5. Professional, accessible presentation
 - Use the existing semantic design tokens, subtle row separation, clear status badges and consistent spacing rather than adding more cards.
