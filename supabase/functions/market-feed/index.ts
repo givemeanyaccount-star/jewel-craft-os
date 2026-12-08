@@ -5,6 +5,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
+import { pickAlerts } from "./breaking.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -12,7 +13,7 @@ const json = (body: unknown, status = 200) =>
 const Body = z.object({ force: z.boolean().optional() });
 const KINDS = ["spot", "news", "designs"] as const;
 type Kind = (typeof KINDS)[number];
-const MAX_AGE_MIN: Record<Kind, number> = { spot: 15, news: 360, designs: 360 };
+const MAX_AGE_MIN: Record<Kind, number> = { spot: 15, news: 30, designs: 30 };
 const FORCE_MIN_AGE_MIN = 2;
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36";
 
@@ -23,17 +24,25 @@ async function get(url: string, accept = "application/json"): Promise<Response> 
 }
 
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
-function clean(s: string | undefined): string {
+function clean(s: string | undefined, max = 220): string {
   if (!s) return "";
   return s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]+>/g, " ")
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
     .replace(/&([a-z]+);/gi, (m, n) => ENT[n.toLowerCase()] ?? m)
-    .replace(/\s+/g, " ").trim().slice(0, 220);
+    .replace(/\s+/g, " ").trim().slice(0, max);
 }
 function httpsUrl(s: string | undefined): string | null {
-  const v = clean(s).replace(/^http:\/\//i, "https://");
-  try { const u = new URL(v); return u.protocol === "https:" ? u.toString() : null; } catch { return null; }
+  // Links are never shortened: a cut-off address opens a broken page.
+  const v = clean(s, 2000).replace(/^http:\/\//i, "https://");
+  try {
+    const u = new URL(v);
+    if (u.protocol !== "https:") return null;
+    // Bing wraps the article address in a tracking link; use the article itself.
+    const inner = /(^|\.)bing\.com$/i.test(u.hostname) ? u.searchParams.get("url") : null;
+    if (inner) { const i = new URL(inner.replace(/^http:\/\//i, "https://")); return i.protocol === "https:" ? i.toString() : null; }
+    return u.toString();
+  } catch { return null; }
 }
 const tag = (xml: string, name: string) => xml.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, "i"))?.[1];
 
@@ -42,7 +51,7 @@ interface Article { title: string; url: string; source: string; published_at: st
 async function rss(url: string, fallbackSource: string): Promise<Article[]> {
   const xml = await (await get(url, "application/rss+xml, application/xml, text/xml")).text();
   const out: Article[] = [];
-  for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)) {
+  for (const m of xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)) {
     const it = m[1];
     const link = httpsUrl(tag(it, "link"));
     let title = clean(tag(it, "title"));
@@ -58,8 +67,18 @@ async function rss(url: string, fallbackSource: string): Promise<Article[]> {
   return out;
 }
 
-const NEWS_SKIP = /\b(crypto|token|coin price|nft|bitcoin|casino|slot)\b|\(AU\d+\)/i;
+const NEWS_SKIP = /\b(crypto|token|coin price|nft|bitcoin|casino|slot)\b|\(AU\d+\)|gold rate in india/i;
+const METAL = /\b(gold|silver|bullion|precious metals?)\b/i;
+// World headlines must be about the market, not a mining company's operations.
+const MARKET = /\b(prices?|rates?|market|fed|central banks?|reserves?|rally|record|high|low|demand|etfs?|ounce|imports?|duty|safe[- ]haven|falls?|rises?|gains?|slips?|retreats?|steady|subdued|surges?|plunges?|jumps?|drops?|dollar|inflation)\b/i;
 const DESIGN_KEEP = /jewel|gold|silver|diamond|gem|necklace|ring\b|rings\b|earring|bangle|bracelet|pendant|bridal|pearl/i;
+const DESIGN_TREND = /\b(trends?|trending|designs?|designers?|collections?|bridal|launch(es)?|unveils?|debuts?|lookbook|styles?)\b/i;
+// Crime and human-interest stories mention jewellery but say nothing about designs.
+const DESIGN_SKIP = /\b(caught|theft|thief|stolen|steals?|robber(y|s)?|heist|arrest(ed)?|police|scam|fraud|cctv|smuggl\w*|lost|murder|raid)\b/i;
+const WATCH = /\bwatch(es)?\b|timepiece/i;
+
+const fresh = (l: Article[], days: number) =>
+  l.filter((a) => !a.published_at || Date.now() - new Date(a.published_at).getTime() <= days * 864e5);
 
 function pickLatest(lists: Article[][], limit: number, perSource = 2): Article[] {
   const seen = new Set<string>(); const bySource: Record<string, number> = {};
@@ -76,16 +95,39 @@ function pickLatest(lists: Article[][], limit: number, perSource = 2): Article[]
   return out;
 }
 
-async function settle<T>(ps: Promise<T>[]): Promise<T[]> {
+/** True when the article page actually opens (not missing, not sent back to a home page). */
+async function alive(url: string): Promise<boolean> {
+  try {
+    const res = await fetch(url, { headers: { "user-agent": UA, accept: "text/html,*/*" }, redirect: "follow", signal: AbortSignal.timeout(7000) });
+    await res.body?.cancel();
+    // These sites turn away automated checks but open normally in a browser.
+    if ([401, 403, 429].includes(res.status)) return true;
+    if (!res.ok) return false;
+    const from = new URL(url), to = new URL(res.url);
+    if (from.pathname.length > 1 && to.pathname.replace(/\/+$/, "") === "") return false;
+    return true;
+  } catch { return false; }
+}
+
+/** Checks candidates in order of preference and keeps the first `limit` whose links open. */
+async function verified<T extends { url: string }>(cands: T[], limit: number): Promise<T[]> {
+  const seen = new Set<string>();
+  const pool = cands.filter((a) => !seen.has(a.url) && !!seen.add(a.url)).slice(0, limit * 2 + 2);
+  const ok = await Promise.all(pool.map((a) => alive(a.url)));
+  return pool.filter((_, i) => ok[i]).slice(0, limit);
+}
+
+/** Runs every source; a failing source is skipped, and it only fails when none answered. */
+async function gather(ps: Promise<Article[]>[]): Promise<Article[][]> {
   const r = await Promise.allSettled(ps);
-  const ok = r.filter((x): x is PromiseFulfilledResult<T> => x.status === "fulfilled").map((x) => x.value);
-  if (!ok.length) throw new Error((r[0] as PromiseRejectedResult).reason?.message ?? "No source answered");
-  return ok;
+  if (r.every((x) => x.status === "rejected")) throw new Error((r[0] as PromiseRejectedResult).reason?.message ?? "No source answered");
+  return r.map((x) => (x.status === "fulfilled" ? x.value : []));
 }
 
 const gn = (q: string, region: "NP" | "US") =>
   `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-${region}&gl=${region}&ceid=${region}:en`;
-const bing = (q: string) => `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss`;
+const bing = (q: string, newest = false) =>
+  `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss${newest ? "&qft=" + encodeURIComponent('sortbydate="1"') : ""}`;
 
 const FETCHERS: Record<Kind, () => Promise<unknown>> = {
   async spot() {
@@ -113,24 +155,46 @@ const FETCHERS: Record<Kind, () => Promise<unknown>> = {
     return { gold: val(gold), silver: val(silver), usd_npr: val(fx) };
   },
   async news() {
-    const lists = await settle([
+    const [npBing, npLocal, npGoogle, mGold, mSilver, et, hbl, wBing] = await gather([
+      rss(bing("Nepal gold silver price tola", true), "Bing News"),
+      rss("https://myrepublica.nagariknetwork.com/feeds", "myRepublica"),
       rss(gn("Nepal gold silver price when:5d", "NP"), "Google News"),
-      rss(gn("gold OR silver OR bullion price market when:2d", "US"), "Google News"),
+      rss("https://www.mining.com/commodity/gold/feed/", "MINING.COM"),
+      rss("https://www.mining.com/commodity/silver/feed/", "MINING.COM"),
+      rss("https://economictimes.indiatimes.com/markets/commodities/rssfeeds/1808152121.cms", "Economic Times"),
+      rss("https://www.thehindubusinessline.com/markets/gold/feeder/default.rss", "BusinessLine"),
+      rss(bing("gold silver bullion price market", true), "Bing News"),
     ]);
-    // Three Nepal + three world headlines, newest first within each.
-    const ok = (l: Article[] | undefined) => (l ?? []).filter((a) => !NEWS_SKIP.test(a.title));
-    const items = [...pickLatest([ok(lists[0])], 3), ...pickLatest([ok(lists[1])], lists.length > 1 ? 3 : 0)];
-    if (!items.length) throw new Error("No headlines found");
-    return { items: items.map((a) => ({ ...a, image: null })) };
+    const ok = (l: Article[]) => l.filter((a) => METAL.test(a.title) && !NEWS_SKIP.test(a.title));
+    // Nepal: publisher links first; Google News only fills gaps (its links cannot be checked as closely).
+    const nepal = [...pickLatest([fresh(ok(npBing), 5), fresh(ok(npLocal), 5)], 6), ...pickLatest([fresh(ok(npGoogle), 5)], 4)];
+    const worldAll = [mGold, mSilver, et, hbl, wBing].map((l) => fresh(ok(l), 3));
+    const world = pickLatest(worldAll.map((l) => l.filter((a) => MARKET.test(a.title))), 8);
+    const alertPool = [npBing, npLocal, mGold, mSilver, et, hbl, wBing].flat().filter((a) => !NEWS_SKIP.test(a.title));
+    const [nepalOk, worldOk, alerts] = await Promise.all([
+      verified(nepal, 3), verified(world, 3), verified(pickAlerts(alertPool, Date.now()), 2),
+    ]);
+    const items = [...nepalOk, ...worldOk];
+    if (!items.length) throw new Error("No headlines with working links found");
+    return { items: items.map((a) => ({ ...a, image: null })), alerts };
   },
   async designs() {
-    const lists = await settle([
-      rss(bing("jewellery design trends"), "Bing News"),
-      rss(bing("gold jewellery collection new designs"), "Bing News"),
+    const lists = await gather([
+      rss("https://www.instoremag.com/feed/", "INSTORE"),
+      rss("https://jewelleryfocus.co.uk/feed", "Jewellery Focus"),
+      rss("https://www.retail-jeweller.com/feed/", "Retail Jeweller"),
       rss("https://www.thejewelleryeditor.com/feed/", "The Jewellery Editor"),
+      rss(bing("jewellery design trends", true), "Bing News"),
+      rss(bing("gold jewellery collection new designs", true), "Bing News"),
     ]);
-    const items = pickLatest(lists.map((l) => l.filter((a) => DESIGN_KEEP.test(a.title) && !/\bwatch(es)?\b/i.test(a.title))), 6, 3);
-    if (!items.length) throw new Error("No articles found");
+    const ok = lists.map((l) => fresh(l, 45).filter((a) => DESIGN_KEEP.test(a.title) && !WATCH.test(a.title) && !DESIGN_SKIP.test(a.title)));
+    // Articles about designs, trends and collections come before general trade news.
+    const cands = [
+      ...pickLatest(ok.map((l) => l.filter((a) => DESIGN_TREND.test(a.title))), 10),
+      ...pickLatest(ok.map((l) => l.filter((a) => !DESIGN_TREND.test(a.title))), 4),
+    ];
+    const items = await verified(cands, 6);
+    if (!items.length) throw new Error("No articles with working links found");
     return { items };
   },
 };

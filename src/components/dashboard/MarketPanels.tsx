@@ -1,11 +1,12 @@
 import { ReactNode, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ExternalLink, RefreshCw } from "lucide-react";
+import { BellRing, ChevronDown, ExternalLink, RefreshCw, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { usePermission } from "@/hooks/usePermission";
 import { cn } from "@/lib/utils";
 
 export interface MarketArticle { title: string; url: string; source: string; published_at: string | null; image: string | null }
+export interface MarketAlert { title: string; url: string; source: string; published_at: string | null; reason: string }
 interface Block { fetched_at: string | null; stale: boolean }
 export interface MarketFeed {
   spot: Block & {
@@ -13,7 +14,7 @@ export interface MarketFeed {
     silver?: { usd_per_oz: number } | null;
     usd_npr?: { buy: number; sell: number; date: string } | null;
   };
-  news: Block & { items?: MarketArticle[] };
+  news: Block & { items?: MarketArticle[]; alerts?: MarketAlert[] };
   designs: Block & { items?: MarketArticle[] };
 }
 
@@ -27,7 +28,7 @@ async function loadFeed(force = false): Promise<MarketFeed> {
   return data as MarketFeed;
 }
 
-/** Cached market information; refetches quietly every 15 minutes while the dashboard is open. */
+/** Cached market information; refetches quietly every 15 minutes while the dashboard is open (news and designs renew every 30). */
 export function useMarketFeed() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: KEY, queryFn: () => loadFeed(), staleTime: 5 * 60_000, refetchInterval: 15 * 60_000, retry: 1 });
@@ -170,5 +171,38 @@ export function TrendingDesigns({ state }: { state: MarketFeedState }) {
         </ul>
       )}
     </Panel>
+  );
+}
+
+const DISMISSED_KEY = "jm.dash.alerts.dismissed";
+const readDismissed = (): string[] => { try { return JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? "[]"); } catch { return []; } };
+
+/** Quiet strip for big news that can move bullion prices; each alert can be dismissed on this device. */
+export function MarketAlerts({ state }: { state: MarketFeedState }) {
+  const [dismissed, setDismissed] = useState<string[]>(readDismissed);
+  const alerts = (state.feed?.news?.alerts ?? []).filter((a) => !dismissed.includes(a.url));
+  if (!alerts.length) return null;
+  const dismiss = (url: string) => setDismissed((d) => {
+    const next = [...d, url].slice(-30);
+    try { localStorage.setItem(DISMISSED_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+    return next;
+  });
+  return (
+    <section aria-label="Market alerts" className="divide-y rounded-lg border border-l-4 border-l-accent bg-card">
+      {alerts.map((a) => (
+        <div key={a.url} className="flex items-start gap-3 px-4 py-2.5">
+          <BellRing className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden />
+          <a href={a.url} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 hover:underline">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Market alert · {a.reason}</div>
+            <div className="text-sm font-medium leading-snug">{a.title}</div>
+            <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{a.source}{a.published_at ? ` · ${timeAgo(a.published_at)}` : ""}</div>
+          </a>
+          <button type="button" onClick={() => dismiss(a.url)} aria-label="Dismiss alert"
+            className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ))}
+    </section>
   );
 }

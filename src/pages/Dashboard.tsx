@@ -9,7 +9,7 @@ import { RateCard, RatePoint } from "@/components/dashboard/RateCard";
 import { RateTrendChart } from "@/components/dashboard/RateTrendChart";
 import { VolumeChart, VolumePoint } from "@/components/dashboard/VolumeChart";
 import { ActivityLog, ActivityEntry } from "@/components/dashboard/ActivityLog";
-import { MarketNews, TrendingDesigns, WorldRates, useMarketFeed } from "@/components/dashboard/MarketPanels";
+import { MarketAlerts, MarketNews, TrendingDesigns, WorldRates, useMarketFeed } from "@/components/dashboard/MarketPanels";
 import {
   MissingIdCard,
   OutstandingCreditCard,
@@ -240,6 +240,8 @@ export default function Dashboard() {
           </div>
           <QuickActions />
         </div>
+
+        <MarketAlerts state={market} />
 
         <TodayStrip cells={[
           { label: "Sales today", value: npr(stats?.salesToday ?? 0), to: "/reports/sales" },
