@@ -85,6 +85,13 @@
       "when": 1796743098263,
       "tag": "0011_create_market_feed",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796743390958,
+      "tag": "0012_tighten_market_feed_read",
+      "breakpoints": true
     }
   ]
 }
