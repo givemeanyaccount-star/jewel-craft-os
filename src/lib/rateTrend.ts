@@ -1,4 +1,4 @@
-/** Pure helpers for the dashboard gold/silver rate trend chart. Rates are per gram. */
+/** Pure helpers for the dashboard gold/silver rate trend chart. Rates are in whatever unit the caller supplies. */
 
 export interface RatePoint {
   date: string; // AD date, YYYY-MM-DD

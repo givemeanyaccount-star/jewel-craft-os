@@ -318,6 +318,34 @@ export type Database = {
         }
         Relationships: []
       }
+      fenegosida_rates: {
+        Row: {
+          fetched_at: string
+          gold_per_10g: number | null
+          gold_per_tola: number | null
+          rate_date: string
+          silver_per_10g: number | null
+          silver_per_tola: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          fetched_at?: string
+          gold_per_10g?: number | null
+          gold_per_tola?: number | null
+          rate_date: string
+          silver_per_10g?: number | null
+          silver_per_tola?: number | null
+        }
+        Update: {
+          fetched_at?: string
+          gold_per_10g?: number | null
+          gold_per_tola?: number | null
+          rate_date?: string
+          silver_per_10g?: number | null
+          silver_per_tola?: number | null
+        }
+        Relationships: []
+      }
       fiscal_years: {
         Row: {
           activated_at: string | null

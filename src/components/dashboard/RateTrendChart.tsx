@@ -6,7 +6,7 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Too
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { npr, perTenGrams, perTola } from "@/lib/format";
+import { npr } from "@/lib/format";
 import { todayIsoDate } from "@/components/DailyRateDialog";
 import { cn } from "@/lib/utils";
 import {
@@ -30,29 +30,25 @@ const PARAM = "rates";
 
 type Unit = "tola" | "10g";
 
+interface PublishedRow {
+  rate_date: string;
+  gold_per_tola: number | null;
+  gold_per_10g: number | null;
+  silver_per_tola: number | null;
+  silver_per_10g: number | null;
+}
+
+/** Daily rates exactly as FENEGOSIDA published them (per tola and per 10 g). */
 async function loadRates(days: number, today: string) {
   // A little extra before the period so its first days can show the rate then in force.
   const from = addDays(today, -(days + 20));
-  const q = (metal: "gold" | "silver", purities: string[]) =>
-    supabase
-      .from("metal_rates")
-      .select("purity, rate_per_gram, effective_date")
-      .eq("metal", metal)
-      .in("purity", purities)
-      .gte("effective_date", from)
-      .lte("effective_date", today)
-      .order("effective_date", { ascending: true });
-  const [g, s] = await Promise.all([q("gold", ["24K"]), q("silver", ["999", "925"])]);
-  if (g.error) throw g.error;
-  if (s.error) throw s.error;
-  const toPoints = (rows: any[]): RatePoint[] =>
-    rows.map((r) => ({ date: String(r.effective_date).slice(0, 10), rate: Number(r.rate_per_gram) }));
-  const silverRows = s.data ?? [];
-  const silverPurity = silverRows.some((r) => r.purity === "999") ? "999" : "925";
-  return {
-    gold: toPoints(g.data ?? []),
-    silver: toPoints(silverRows.filter((r) => r.purity === silverPurity)),
-  };
+  const { data, error } = await supabase.functions.invoke("rate-history", { body: { from } });
+  if (error) throw error;
+  return data as { rows: PublishedRow[]; stale: boolean };
+}
+
+function points(rows: PublishedRow[] | undefined, key: keyof PublishedRow): RatePoint[] {
+  return (rows ?? []).filter((r) => Number(r[key]) > 0).map((r) => ({ date: String(r.rate_date).slice(0, 10), rate: Number(r[key]) }));
 }
 
 const shortDate = (key: string, withWeekday: boolean) =>
@@ -81,13 +77,16 @@ export function RateTrendChart() {
     placeholderData: (prev) => prev,
   });
 
-  const rows = useMemo(() => buildRateSeries(data?.gold ?? [], data?.silver ?? [], days, today), [data, days, today]);
+  const gold = useMemo(() => points(data?.rows, unit === "tola" ? "gold_per_tola" : "gold_per_10g"), [data, unit]);
+  const silver = useMemo(() => points(data?.rows, unit === "tola" ? "silver_per_tola" : "silver_per_10g"), [data, unit]);
+  const rows = useMemo(() => buildRateSeries(gold, silver, days, today), [gold, silver, days, today]);
   const goldStats = useMemo(() => rateStats(rows, "gold"), [rows]);
   const silverStats = useMemo(() => rateStats(rows, "silver"), [rows]);
-  const saved = Math.max(recordedDays(data?.gold ?? [], days, today), recordedDays(data?.silver ?? [], days, today));
+  const saved = Math.max(recordedDays(gold, days, today), recordedDays(silver, days, today));
   const hasData = !!goldStats || !!silverStats;
 
-  const conv = unit === "tola" ? perTola : perTenGrams;
+  // Values are already in the chosen unit, as published.
+  const conv = (v: number) => v;
   const unitLabel = unit === "tola" ? "tola" : "10 g";
   const idx = RATE_RANGES.findIndex((r) => r.key === range);
 
@@ -136,7 +135,7 @@ export function RateTrendChart() {
           <div className="flex items-center gap-1">
             <button type="button" aria-pressed={show.gold} className={chip(show.gold)} onClick={() => toggle("gold")}>
               <span className="mr-1.5 inline-block h-2 w-2 rounded-sm" style={{ background: GOLD, opacity: show.gold ? 1 : 0.35 }} />
-              Gold 24K
+              Fine gold
             </button>
             <button type="button" aria-pressed={show.silver} className={chip(show.silver)} onClick={() => toggle("silver")}>
               <span className="mr-1.5 inline-block h-2 w-2 rounded-sm" style={{ background: SILVER, opacity: show.silver ? 1 : 0.35 }} />
@@ -196,7 +195,7 @@ export function RateTrendChart() {
                       <ChartTooltipShell title={formatFullDate(row.date)}>
                         {show.gold && row.gold != null && (
                           <>
-                            <ChartTooltipRow color={GOLD} label="Gold 24K" value={`${npr(conv(row.gold))} / ${unitLabel}`} />
+                            <ChartTooltipRow color={GOLD} label="Fine gold" value={`${npr(conv(row.gold))} / ${unitLabel}`} />
                             <ChartTooltipRow label="" value={vsStart(row.gold, goldStats)} muted />
                           </>
                         )}
@@ -232,7 +231,7 @@ export function RateTrendChart() {
             </ResponsiveContainer>
           ) : (
             <div className="flex h-full items-center justify-center text-center text-sm text-muted-foreground">
-              {isLoading ? "Loading rates…" : isError ? "Could not load rate history. Please try again." : "No rate history yet — set daily rates to build the trend."}
+              {isLoading ? "Loading rates…" : isError ? "Could not load rate history. Please try again." : "No published rates found for this period."}
             </div>
           )}
         </div>
@@ -251,7 +250,7 @@ export function RateTrendChart() {
                 </tr>
               </thead>
               <tbody className="tabular-nums">
-                {([["Gold 24K", goldStats, show.gold], ["Silver", silverStats, show.silver]] as const).map(([name, s, visible]) =>
+                {([["Fine gold", goldStats, show.gold], ["Silver", silverStats, show.silver]] as const).map(([name, s, visible]) =>
                   s && visible ? (
                     <tr key={name} className="border-t border-border/60">
                       <td className="py-1.5 pr-3 font-medium">{name}</td>
@@ -279,7 +278,8 @@ export function RateTrendChart() {
               </tbody>
             </table>
             <p className="mt-2 text-[11px] text-muted-foreground">
-              Your shop rates · rates saved on {saved} of {days} days; days without a saved rate show the last saved one.
+              Source: FENEGOSIDA published rates · published on {saved} of {days} days; other days show the last published rate.
+              {data?.stale ? " Could not reach FENEGOSIDA just now, so the latest days may be missing." : ""}
             </p>
           </div>
         )}

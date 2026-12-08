@@ -92,6 +92,13 @@
       "when": 1796743390958,
       "tag": "0012_tighten_market_feed_read",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796744352329,
+      "tag": "0013_create_fenegosida_rates",
+      "breakpoints": true
     }
   ]
 }
