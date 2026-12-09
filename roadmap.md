@@ -1,4 +1,5 @@
 # Date entry redesign
+- [x] Confirm unpaid credit before sale completion; 53 focused tests passed and signed-in cancellation/F8/confirmation checked with saving blocked to avoid posting a test bill.
 - [x] Add bill-specific print diagnostics and enlarge photos within the remarks area; verified real bill preview and simulated image/print failures.
 - [x] Replace inline BS selectors with a compact accessible calendar popup.
 - [x] Separate advance dates from payment amount controls.

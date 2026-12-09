@@ -23,6 +23,7 @@ import { NumberField } from "@/components/ui/number-field";
 import { UnitNumberField, useWeightUnit } from "@/components/ui/unit-number-field";
 import { LineChargeFields } from "@/components/LineChargeFields";
 import { SaleItemEditor } from "@/components/pos/SaleItemEditor";
+import { needsSaleCreditConfirmation } from "@/lib/saleCreditConfirmation";
 import { Kbd } from "@/components/ui/kbd";
 import { usePosShortcuts } from "@/hooks/usePosShortcuts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -678,7 +679,8 @@ function PosScreen({ reload }: { reload: () => void }) {
   }
 
 
-  async function checkout(rateConfirmed = false) {
+  async function checkout(rateConfirmed = false, confirmedCreditBalance?: number) {
+    if (saving) return;
     if (!customerId) return toast.error("Select a customer for this sale");
     if (cart.length === 0) return toast.error("Add at least one item");
     if (orderDateInvalid) return toast.error(`Order date cannot be after the sale date (${saleDate}).`);
@@ -690,7 +692,11 @@ function PosScreen({ reload }: { reload: () => void }) {
     if (refund > maxRefund + 0.005) {
       return toast.error(`Refund cannot exceed ${npr(maxRefund)} — adjust the refund amount.`);
     }
-
+    if (needsSaleCreditConfirmation(balance, confirmedCreditBalance)) {
+      setCreditConfirmAmount(balance);
+      return;
+    }
+    setCreditConfirmAmount(null);
 
     setSaving(true);
     let invoiceCreated = false;
@@ -964,6 +970,7 @@ function PosScreen({ reload }: { reload: () => void }) {
 
   // Lines priced at an earlier date's or today's rate although the order-date rate was chosen.
   const [rateConfirmOpen, setRateConfirmOpen] = useState(false);
+  const [creditConfirmAmount, setCreditConfirmAmount] = useState<number | null>(null);
   const rateFallbacks = useMemo(() => {
     if (rateBasis !== "order" || !orderDate) return [];
     return cart.filter((r) => !r.rate_manual && r.metal && r.purity && (r.rate_missing || (r.rate_date && r.rate_date !== orderDate)))
@@ -1760,6 +1767,23 @@ function PosScreen({ reload }: { reload: () => void }) {
                 : orderDateInvalid ? "Fix order date to complete sale"
                 : <>Complete Sale<Kbd className="border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground">F8</Kbd></>}
             </Button>
+            <AlertDialog open={creditConfirmAmount !== null} onOpenChange={(open) => { if (!open) setCreditConfirmAmount(null); }}>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Complete sale with credit due?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    {npr(creditConfirmAmount ?? 0)} is still unpaid. Do you want to complete this sale and leave this amount due from the customer?
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Back to payment</AlertDialogCancel>
+                  <Button disabled={saving} onClick={() => {
+                    if (creditConfirmAmount === null) return;
+                    void checkout(true, creditConfirmAmount);
+                  }}>Complete with credit</Button>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
             <Dialog open={rateConfirmOpen} onOpenChange={setRateConfirmOpen}>
               <DialogContent className="max-w-lg">
                 <DialogHeader><DialogTitle>Confirm rates used on this bill</DialogTitle></DialogHeader>
