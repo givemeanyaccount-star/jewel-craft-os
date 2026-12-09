@@ -9,6 +9,7 @@
 - Weight adjustments within app_settings.weight_tolerance_grams auto-apply; larger ones stay pending for approval. AI risk review runs only in the weight-adjustment-review edge function (server-loaded facts, advisory, saved on the request); applied adjustments are included in capture_fiscal_books.
 - POS uses a docked two-column layout on wide screens with F2 search, F4 hold, F8 checkout via usePosShortcuts (paused while dialogs are open); keeps checkout always visible.
 - Gate all POS completion paths on confirmation of the current unpaid balance before claiming stock or assigning a number; this prevents accidental credit sales without changing payment calculations.
+- Customer sales ledgers page through invoices and linked payments under existing RLS, use stored invoice balances as authoritative, and show receipt dates without guessing original credit or settlement dates; unapplied advances remain separate.
 - Navigation lives in src/lib/navConfig.ts (sections, permissions, badge keys); AppLayout renders sidebar, phone bottom bar, rate strip, Ctrl+K search and a Dashboard button (no global New menu; pages own their New buttons) from it so every entry point stays permission-filtered.
 
 - Tag printing lives at /tags (Stock nav) using TagPrintDialog; prints are logged to inventory_tag_prints when sent, so "not yet printed" filtering works even though physical output can't be confirmed.

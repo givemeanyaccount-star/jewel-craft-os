@@ -102,6 +102,7 @@ export default function CreditLedger() {
                     <TableRow className="bg-muted/30 hover:bg-muted/30">
                       <TableCell colSpan={5} className="p-0">
                         <div className="divide-y">
+                          {g.customerId && <div className="px-4 py-2"><Button size="sm" variant="outline" asChild><Link to={`/customers/${g.customerId}`}>Customer ledger</Link></Button></div>}
                           {g.invoices.map((inv) => (
                             <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm">
                               <div>

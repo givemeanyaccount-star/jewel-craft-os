@@ -1,4 +1,5 @@
 # Date entry redesign
+- [x] Add customer sales ledger with credit balances and dated payment history; 50 focused tests passed, real customer sales/payments and unpaid filter matched stored balances, and bill navigation/phone overflow checked without changing records.
 - [x] Confirm unpaid credit before sale completion; 53 focused tests passed and signed-in cancellation/F8/confirmation checked with saving blocked to avoid posting a test bill.
 - [x] Add bill-specific print diagnostics and enlarge photos within the remarks area; verified real bill preview and simulated image/print failures.
 - [x] Replace inline BS selectors with a compact accessible calendar popup.

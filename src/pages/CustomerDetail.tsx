@@ -7,6 +7,7 @@ import {
 import { toast } from "sonner";
 import { AppLayout } from "@/components/AppLayout";
 import { CustomerDialog } from "@/components/CustomerDialog";
+import { CustomerSalesLedger } from "@/components/CustomerSalesLedger";
 import { DateText } from "@/components/DateText";
 import { StatStrip } from "@/components/StatStrip";
 import { Badge } from "@/components/ui/badge";
@@ -147,13 +148,15 @@ export default function CustomerDetail() {
         { label: "Order value", value: npr(orderValue), sub: "Excludes cancelled orders" },
       ]} />
 
-      <Tabs defaultValue="orders" className="w-full">
-        <TabsList className="grid h-auto w-full grid-cols-3">
-          <TabsTrigger value="orders" className="gap-1.5 px-2 text-xs sm:text-sm"><ClipboardList className="hidden h-4 w-4 sm:block" />Orders ({orders.length})</TabsTrigger>
-          <TabsTrigger value="advances" className="gap-1.5 px-2 text-xs sm:text-sm"><Wallet className="hidden h-4 w-4 sm:block" />Advances ({heldAdvances.length})</TabsTrigger>
-          <TabsTrigger value="payments" className="gap-1.5 px-2 text-xs sm:text-sm"><Receipt className="hidden h-4 w-4 sm:block" />Payments ({payments.length})</TabsTrigger>
+      <Tabs defaultValue={hasPermission("invoice_view") ? "ledger" : "orders"} className="w-full">
+        <TabsList className={`grid h-auto w-full ${hasPermission("invoice_view") ? "grid-cols-4" : "grid-cols-3"}`}>
+          {hasPermission("invoice_view") && <TabsTrigger value="ledger" className="gap-1.5 px-2 text-xs sm:text-sm"><NotebookText className="hidden h-4 w-4 sm:block" />Ledger</TabsTrigger>}
+          <TabsTrigger value="orders" className="gap-1.5 px-2 text-xs sm:text-sm"><ClipboardList className="hidden h-4 w-4 sm:block" />Orders<span className="hidden sm:inline">({orders.length})</span></TabsTrigger>
+          <TabsTrigger value="advances" className="gap-1.5 px-2 text-xs sm:text-sm"><Wallet className="hidden h-4 w-4 sm:block" />Advances<span className="hidden sm:inline">({heldAdvances.length})</span></TabsTrigger>
+          <TabsTrigger value="payments" className="gap-1.5 px-2 text-xs sm:text-sm"><Receipt className="hidden h-4 w-4 sm:block" />Payments<span className="hidden sm:inline">({payments.length})</span></TabsTrigger>
         </TabsList>
 
+        {hasPermission("invoice_view") && <TabsContent value="ledger"><CustomerSalesLedger customerId={customer.id} /></TabsContent>}
         <TabsContent value="orders">
           <Card>
             <CardHeader className="pb-3"><CardTitle className="text-base">Orders</CardTitle></CardHeader>
