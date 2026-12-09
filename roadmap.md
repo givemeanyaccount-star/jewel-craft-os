@@ -1,3 +1,12 @@
+# Cash book
+- [x] Add cheque as a payment method and the cash book records (entries, cancel with reason, audit, permissions); rules checked against the database with everything undone afterwards.
+- [x] Day Book page: cash/cheque in and out, expected cash with cheques in hand, sales with payment due, manual entries, entry audit, CSV and print.
+- [x] Expenses ledger for petty cash (tea/coffee, stationery, advertisement, other).
+- [x] Party ledgers with purchases, payments and dues; purchases record amount paid now.
+- [x] Manual inflow/outflow entries apart from sale and purchase bills.
+- [x] 237 tests pass; signed-in desktop and phone check of the pages with saving intercepted so no test entry was left.
+- [ ] Not done: Day Close still counts only customer payments and old-metal payouts; fiscal-year books do not yet include cash book entries.
+
 # Date entry redesign
 - [x] Add customer sales ledger with credit balances and dated payment history; 50 focused tests passed, real customer sales/payments and unpaid filter matched stored balances, and bill navigation/phone overflow checked without changing records.
 - [x] Confirm unpaid credit before sale completion; 53 focused tests passed and signed-in cancellation/F8/confirmation checked with saving blocked to avoid posting a test bill.

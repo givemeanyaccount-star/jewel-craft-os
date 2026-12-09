@@ -27,9 +27,10 @@ import { ImageCaptureButton } from "@/components/ImageCapture";
 import { PuritySelect } from "@/components/PuritySelect";
 import logoUrl from "@/assets/logo.png";
 
-const METALS = ["gold", "silver"];
+const METALS = ["gold", "silver", "diamond", "other"];
+const METAL_LABEL: Record<string, string> = { gold: "Gold", silver: "Silver", diamond: "Stones", other: "Other" };
 const PURITIES = ["24K", "22K", "20K", "18K", "999", "925"];
-const PAYMENT_METHODS = ["cash", "bank_transfer", "esewa", "khalti", "fonepay", "other"];
+const PAYMENT_METHODS = ["cash", "cheque", "bank_transfer", "esewa", "khalti", "fonepay", "other"];
 
 export default function Purchases() {
   const [params] = useSearchParams();
@@ -103,9 +104,14 @@ function NewPurchaseDialog({ open, onOpenChange, onSaved }: any) {
   const [form, setForm] = useState<any>({});
   const [items, setItems] = useState<any[]>([blankItem()]);
   const [saving, setSaving] = useState(false);
+  // Blank means the whole bill is paid now, so the usual cash purchase needs no extra typing.
+  const [paidNow, setPaidNow] = useState<number | null>(null);
+  const [payMethod, setPayMethod] = useState("cash");
+  const [chequeNo, setChequeNo] = useState("");
 
   useEffect(() => {
     if (!open) return;
+    setPaidNow(null); setPayMethod("cash"); setChequeNo("");
     supabase.from("suppliers").select("id, name").order("name").then(({ data }) => setSuppliers(data ?? []));
     setForm({ supplier_id: "", purchase_date: new Date().toISOString().slice(0, 10), invoice_no: "", notes: "" });
     setItems([blankItem()]);
@@ -119,9 +125,12 @@ function NewPurchaseDialog({ open, onOpenChange, onSaved }: any) {
     return (net * (Number(it.rate_per_gram) || 0) + (Number(it.making_charge) || 0)) * (Number(it.quantity) || 1);
   }
   const grandTotal = round2(items.reduce((sum, it) => sum + itemTotal(it), 0));
+  const paying = round2(Math.min(grandTotal, Math.max(0, paidNow ?? grandTotal)));
+  const dueAfter = round2(grandTotal - paying);
 
   async function save() {
     if (!items.length || items.some((it) => !it.item_name?.trim())) return toast.error("Every line item needs a name");
+    if (dueAfter > 0 && !form.supplier_id) return toast.error("Choose the supplier so the amount due goes to their ledger");
     setSaving(true);
     try {
       const { data: purchaseNo, error: numErr } = await supabase.rpc("next_document_number", { p_prefix: "PUR", p_pad: 5 });
@@ -132,7 +141,7 @@ function NewPurchaseDialog({ open, onOpenChange, onSaved }: any) {
         purchase_date: form.purchase_date,
         invoice_no: form.invoice_no || null,
         total_amount: grandTotal,
-        payment_status: "paid",
+        payment_status: "unpaid",
         notes: form.notes || null,
         created_by: user?.id,
       }).select("id").single();
@@ -155,6 +164,18 @@ function NewPurchaseDialog({ open, onOpenChange, onSaved }: any) {
       });
       const { error: itemErr } = await supabase.from("purchase_items").insert(rows);
       if (itemErr) throw itemErr;
+
+      if (paying > 0) {
+        // The payment goes through the cash book so the day book and the party ledger both show it.
+        const { error: payErr } = await supabase.rpc("record_cash_book_entry", { _entry: {
+          entry_date: form.purchase_date, direction: "out", kind: "party_payment",
+          category: items.every((it) => it.metal === "diamond") ? "Stones" : items.every((it) => it.metal === "silver") ? "Silver"
+            : items.some((it) => it.metal === "gold") ? "Gold / bullion" : "Other purchase",
+          instrument: payMethod, amount: paying, purchase_id: purchase.id, supplier_id: form.supplier_id || "",
+          cheque_no: chequeNo, reference: form.invoice_no || "",
+        } });
+        if (payErr) toast.error(`Purchase saved, but the payment was not recorded: ${payErr.message}`);
+      }
 
       toast.success(`Purchase ${purchaseNo} recorded`);
       onSaved(purchase.id);
@@ -190,7 +211,7 @@ function NewPurchaseDialog({ open, onOpenChange, onSaved }: any) {
                 <Label className="text-xs">Metal</Label>
                 <Select value={it.metal} onValueChange={(v) => updateItem(i, { metal: v })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>{METALS.map((m) => <SelectItem key={m} value={m} className="capitalize">{m}</SelectItem>)}</SelectContent>
+                  <SelectContent>{METALS.map((m) => <SelectItem key={m} value={m}>{METAL_LABEL[m]}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
               <div>
@@ -203,7 +224,7 @@ function NewPurchaseDialog({ open, onOpenChange, onSaved }: any) {
               <div><Label className="text-xs">Gross (g)</Label><NumberField decimals={3} value={it.gross_weight} onChange={(v) => updateItem(i, { gross_weight: v })} /></div>
               <div><Label className="text-xs">Stone (g)</Label><NumberField decimals={3} value={it.stone_weight} onChange={(v) => updateItem(i, { stone_weight: v })} /></div>
               <div><Label className="text-xs">Rate/g</Label><NumberField value={it.rate_per_gram} onChange={(v) => updateItem(i, { rate_per_gram: v })} /></div>
-              <div className="col-span-2"><Label className="text-xs">Making charge (NPR)</Label><NumberField value={it.making_charge} onChange={(v) => updateItem(i, { making_charge: v })} /></div>
+              <div className="col-span-2"><Label className="text-xs">Making / lump-sum cost (NPR)</Label><NumberField value={it.making_charge} onChange={(v) => updateItem(i, { making_charge: v })} /></div>
               <div><Label className="text-xs">Qty</Label><NumberField decimals={0} value={it.quantity} onChange={(v) => updateItem(i, { quantity: v })} /></div>
               <div className="col-span-2 flex items-end justify-between">
                 <div><span className="text-xs text-muted-foreground block">Net wt</span>{gms(computeNetWeight(Number(it.gross_weight) || 0, Number(it.stone_weight) || 0))}</div>
@@ -217,8 +238,29 @@ function NewPurchaseDialog({ open, onOpenChange, onSaved }: any) {
         </div>
 
         <div className="mt-2 rounded bg-secondary p-3 text-center">
-          <div className="text-xs text-muted-foreground">Grand Total (paid in full)</div>
+          <div className="text-xs text-muted-foreground">Grand Total</div>
           <div className="text-2xl font-semibold">{npr(grandTotal)}</div>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-4">
+          <div>
+            <Label htmlFor="purchase-paid-now">Paid now (NPR)</Label>
+            <NumberField id="purchase-paid-now" value={paidNow ?? grandTotal} onChange={(v) => setPaidNow(v)} />
+          </div>
+          <div>
+            <Label>Paid by</Label>
+            <Select value={payMethod} onValueChange={setPayMethod}>
+              <SelectTrigger aria-label="Paid by"><SelectValue /></SelectTrigger>
+              <SelectContent>{PAYMENT_METHODS.map((m) => <SelectItem key={m} value={m} className="capitalize">{m.replace("_", " ")}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          {payMethod === "cheque" && (
+            <div><Label htmlFor="purchase-cheque">Cheque no. and bank</Label><Input id="purchase-cheque" value={chequeNo} onChange={(e) => setChequeNo(e.target.value)} /></div>
+          )}
+          <div className="flex items-end pb-2 text-sm">
+            {dueAfter > 0 ? <span className="font-medium text-destructive">Due to supplier: {npr(dueAfter)}</span>
+              : <span className="text-muted-foreground">Paid in full</span>}
+          </div>
         </div>
 
         <div><Label>Notes</Label><Textarea rows={2} value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>

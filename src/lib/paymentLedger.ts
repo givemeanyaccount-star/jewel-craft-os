@@ -11,7 +11,7 @@ import { round2, classifyPayment, type PayRow, type PaymentKind } from "@/lib/fo
  */
 
 export const PAYMENT_MODE_LABEL: Record<string, string> = {
-  cash: "Cash", card: "Card", bank_transfer: "Bank Transfer", esewa: "eSewa",
+  cash: "Cash", cheque: "Cheque", card: "Card", bank_transfer: "Bank Transfer", esewa: "eSewa",
   khalti: "Khalti", fonepay: "Fonepay", credit: "Credit", old_gold: "Old Metal", other: "Other",
 };
 

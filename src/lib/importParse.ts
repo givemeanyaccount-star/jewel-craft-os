@@ -4,7 +4,7 @@ import { bsToAD } from "@/lib/nepaliDate";
 import { computeNetWeight, computeFineWeight, round2 } from "@/lib/format";
 
 export const METALS = ["gold", "silver", "diamond", "other"] as const;
-export const PAY_METHODS = ["cash", "bank_transfer", "esewa", "khalti", "fonepay", "credit", "other"];
+export const PAY_METHODS = ["cash", "cheque", "bank_transfer", "esewa", "khalti", "fonepay", "credit", "other"];
 
 const n = (v: unknown) => {
   if (v === null || v === undefined || v === "") return 0;

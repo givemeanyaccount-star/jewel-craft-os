@@ -54,7 +54,7 @@ import { CustomerSelector, PickedCustomer } from "@/components/CustomerSelector"
 import { fetchRateOn, fetchLatestRate, logOrderItemStatus, syncOrderStatus, recalcOrderItem, lineProgress } from "@/lib/orders";
 
 
-const PAYMENT_METHODS = ["cash", "advance", "bank_transfer", "esewa", "khalti", "fonepay", "credit", "old_gold", "other"];
+const PAYMENT_METHODS = ["cash", "cheque", "advance", "bank_transfer", "esewa", "khalti", "fonepay", "credit", "old_gold", "other"];
 
 export interface CartRow {
   inventory_item_id: string | null;
@@ -82,7 +82,7 @@ export interface CartRow {
   rate_missing?: boolean;
 }
 
-interface PayLine { method: string; amount: number; paid_on?: string; }
+interface PayLine { method: string; amount: number; paid_on?: string; cheque_no?: string; }
 
 export function recompute(r: CartRow): CartRow {
   const { making, wastageAmount, lineTotal } = computeLineTotal({
@@ -789,7 +789,7 @@ function PosScreen({ reload }: { reload: () => void }) {
           ...(p.method === "advance" ? {
             paid_at: new Date(`${p.paid_on || todayISO()}T12:00:00+05:45`).toISOString(),
             reference: "ADVANCE", notes: `Advance paid on ${p.paid_on || todayISO()}`,
-          } : {}),
+          } : p.method === "cheque" && p.cheque_no?.trim() ? { notes: `Cheque no. ${p.cheque_no.trim()}` } : {}),
         })));
       }
 
@@ -1731,6 +1731,10 @@ function PosScreen({ reload }: { reload: () => void }) {
                       </Button>
                     )}
                     </div>
+                    {p.method === "cheque" && (
+                      <Input aria-label="Cheque number" className="h-8" placeholder="Cheque no. and bank" value={p.cheque_no ?? ""}
+                        onChange={(e) => setPayments((arr) => arr.map((x, j) => j === i ? { ...x, cheque_no: e.target.value } : x))} />
+                    )}
                     {p.method === "advance" && (
                       <div className="min-w-0 pb-1">
                         <Label className="text-xs">Date paid</Label>

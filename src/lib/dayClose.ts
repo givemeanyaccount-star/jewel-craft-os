@@ -1,6 +1,6 @@
 import { CHANGE_NOTE, CUSTOMER_ADVANCE_REF, round2 } from "@/lib/format";
 
-export const SETTLEMENT_METHODS = ["cash", "bank_transfer", "esewa", "khalti", "fonepay", "other"] as const;
+export const SETTLEMENT_METHODS = ["cash", "cheque", "bank_transfer", "esewa", "khalti", "fonepay", "other"] as const;
 export type SettlementMethod = typeof SETTLEMENT_METHODS[number];
 
 export interface DayClosePayment {

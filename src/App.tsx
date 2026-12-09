@@ -44,6 +44,10 @@ import Karigars from "./pages/Karigars";
 import Orders from "./pages/Orders";
 import Production from "./pages/Production";
 import OrderDetail from "./pages/OrderDetail";
+import DayBook from "./pages/DayBook";
+import Expenses from "./pages/Expenses";
+import PartyLedgers from "./pages/PartyLedgers";
+import PartyLedger from "./pages/PartyLedger";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -87,6 +91,10 @@ const App = () => (
             <Route path="/orders" element={<ProtectedRoute roles={[...ALL_ROLES_R]}><Orders /></ProtectedRoute>} />
             <Route path="/production" element={<ProtectedRoute roles={[...ALL_ROLES_R]}><Production /></ProtectedRoute>} />
             <Route path="/orders/:id" element={<ProtectedRoute roles={[...ALL_ROLES_R]}><OrderDetail /></ProtectedRoute>} />
+            <Route path="/cash-book" element={<ProtectedRoute roles={[...ALL_ROLES_R]}><DayBook /></ProtectedRoute>} />
+            <Route path="/cash-book/expenses" element={<ProtectedRoute roles={[...ALL_ROLES_R]}><Expenses /></ProtectedRoute>} />
+            <Route path="/cash-book/parties" element={<ProtectedRoute roles={[...ALL_ROLES_R]}><PartyLedgers /></ProtectedRoute>} />
+            <Route path="/cash-book/parties/:id" element={<ProtectedRoute roles={[...ALL_ROLES_R]}><PartyLedger /></ProtectedRoute>} />
             <Route path="/purchases" element={<ProtectedRoute roles={["admin", "manager"]}><Purchases /></ProtectedRoute>} />
             <Route path="/import" element={<ProtectedRoute roles={["admin", "manager"]}><ImportData /></ProtectedRoute>} />
             <Route path="/setup" element={<ProtectedRoute roles={["admin", "manager"]}><SetupChecklist /></ProtectedRoute>} />

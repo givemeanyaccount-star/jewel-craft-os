@@ -26,7 +26,9 @@ export type AppPermission =
   | "order_manage"
   | "order_bill"
   | "invoice_order_date_correct"
-  | "inventory_adjust_approve";
+  | "inventory_adjust_approve"
+  | "cashbook_view"
+  | "cashbook_manage";
 
 export const ALL_PERMISSIONS: AppPermission[] = [
   "view_dashboard",
@@ -52,6 +54,8 @@ export const ALL_PERMISSIONS: AppPermission[] = [
   "order_bill",
   "invoice_order_date_correct",
   "inventory_adjust_approve",
+  "cashbook_view",
+  "cashbook_manage",
 ];
 
 export const ROLE_PERMISSIONS: Record<AppRole, AppPermission[]> = {
@@ -84,6 +88,8 @@ export const ROLE_PERMISSIONS: Record<AppRole, AppPermission[]> = {
     "metal_rate_manage",
     "report_view",
     "order_view",
+    "cashbook_view",
+    "cashbook_manage",
   ],
   viewer: [
     "view_dashboard",

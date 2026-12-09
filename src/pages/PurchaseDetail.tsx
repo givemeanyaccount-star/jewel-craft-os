@@ -16,6 +16,7 @@ export default function PurchaseDetail() {
   const nav = useNavigate();
   const [purchase, setPurchase] = useState<any>(null);
   const [items, setItems] = useState<any[]>([]);
+  const [paid, setPaid] = useState(0);
 
   useEffect(() => { load(); }, [id]);
   async function load() {
@@ -26,6 +27,8 @@ export default function PurchaseDetail() {
     ]);
     setPurchase(p.data);
     setItems(it.data ?? []);
+    const pay = await supabase.from("cash_book_entries").select("amount").eq("purchase_id", id).is("voided_at", null);
+    setPaid((pay.data ?? []).reduce((sum, row) => sum + Number(row.amount), 0));
   }
 
   function printReceipt() {
@@ -109,9 +112,14 @@ export default function PurchaseDetail() {
             <div className="flex justify-between text-sm"><span className="text-muted-foreground">Payment status</span><span className="capitalize font-medium">{purchase.payment_status}</span></div>
             <div className="flex justify-between text-sm"><span className="text-muted-foreground">Items</span><span>{items.length}</span></div>
             <div className="rounded bg-secondary p-3 text-center">
-              <div className="text-xs text-muted-foreground">Total Amount (paid in full)</div>
+              <div className="text-xs text-muted-foreground">Total Amount</div>
               <div className="text-2xl font-semibold">{npr(purchase.total_amount)}</div>
             </div>
+            <div className="flex justify-between text-sm"><span className="text-muted-foreground">Paid</span><span>{npr(paid)}</span></div>
+            <div className="flex justify-between text-sm"><span className="text-muted-foreground">Due to supplier</span><span className="font-medium">{npr(Math.max(0, Number(purchase.total_amount) - paid))}</span></div>
+            {purchase.supplier_id && (
+              <Button size="sm" variant="outline" className="no-print w-full" onClick={() => nav(`/cash-book/parties/${purchase.supplier_id}`)}>Open party ledger</Button>
+            )}
           </CardContent>
         </Card>
       </div>

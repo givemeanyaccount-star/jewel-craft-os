@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Package, Users, FileText, Receipt, Settings, ClipboardCheck, FileUp, ShieldCheck,
-  TrendingUp, Wrench, Truck, ShoppingCart, Undo2, ClipboardList, Hammer, Factory, Layers, BarChart3, Scale, WalletCards, Tag,
+  TrendingUp, Wrench, Truck, ShoppingCart, Undo2, ClipboardList, Hammer, Factory, Layers, BarChart3, Scale, WalletCards, Tag, BookOpen, Coins, Handshake,
 } from "lucide-react";
 import type { AppPermission } from "@/lib/permissions";
 
@@ -39,6 +39,11 @@ export const NAV_SECTIONS: NavSection[] = [
     { to: "/purchases", label: "Purchases", icon: ShoppingCart, permission: "purchase_manage" },
     { to: "/suppliers", label: "Suppliers", icon: Truck, permission: "supplier_manage" },
     { to: "/rates", label: "Metal Rates", icon: TrendingUp, permission: "metal_rate_manage" },
+  ] },
+  { label: "Cash Book", items: [
+    { to: "/cash-book", label: "Day Book", icon: BookOpen, permission: "cashbook_view", anyOf: ["cashbook_manage"] },
+    { to: "/cash-book/expenses", label: "Expenses", icon: Coins, permission: "cashbook_view", anyOf: ["cashbook_manage"] },
+    { to: "/cash-book/parties", label: "Party Ledgers", icon: Handshake, permission: "cashbook_view", anyOf: ["cashbook_manage"] },
   ] },
   { label: "Reports", items: [
     { to: "/reports/day-close", label: "Day Close", icon: WalletCards, permission: "report_view", anyOf: ["pos_create_sale"] },

@@ -35,6 +35,9 @@ const describe = (row: LogRow) => {
       return `${d.invoice_number ?? ""}: ${d.old_value ?? "blank"} → ${d.new_value ?? "blank"}${d.reason ? ` · ${d.reason}` : ""}`;
     case "password_set":
       return row.target_email ?? "";
+    case "cash_entry_recorded":
+    case "cash_entry_cancelled":
+      return `${d.entry_no ?? ""} · money ${d.direction === "in" ? "in" : "out"} ${d.amount ?? ""}${d.party ? ` · ${d.party}` : ""}${d.reason ? ` · ${d.reason}` : ""}`;
     default:
       return Object.keys(d).length ? JSON.stringify(d) : "";
   }

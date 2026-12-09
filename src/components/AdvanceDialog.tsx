@@ -17,7 +17,7 @@ import { PickedCustomer } from "@/components/CustomerSelector";
 import { printOldMetalReceipt } from "@/lib/oldMetalReceipt";
 
 const EVENT_LABEL: Record<string, string> = { created: "Created", applied: "Applied to bill", adjusted: "Adjusted", reversed: "Reversed" };
-const PAYMENT_METHODS = ["cash", "bank_transfer", "esewa", "khalti", "fonepay", "other"];
+const PAYMENT_METHODS = ["cash", "cheque", "bank_transfer", "esewa", "khalti", "fonepay", "other"];
 
 /**
  * Records one or more advance payments against an order, in a single session,

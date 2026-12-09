@@ -34,6 +34,8 @@ export async function logAudit(entry: AuditEntry) {
 }
 
 export const AUDIT_LABELS: Record<string, string> = {
+  cash_entry_recorded: "Cash book entry",
+  cash_entry_cancelled: "Cash book entry cancelled",
   user_invited: "User invited",
   user_removed: "User removed",
   password_set: "Password set",

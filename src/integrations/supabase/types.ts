@@ -91,6 +91,97 @@ export type Database = {
         }
         Relationships: []
       }
+      cash_book_entries: {
+        Row: {
+          amount: number
+          category: string
+          cheque_bank: string | null
+          cheque_no: string | null
+          created_at: string
+          created_by: string | null
+          created_by_email: string | null
+          direction: string
+          entry_date: string
+          entry_no: string
+          id: string
+          instrument: string
+          kind: string
+          notes: string | null
+          party_name: string | null
+          purchase_id: string | null
+          reference: string | null
+          supplier_id: string | null
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+          voided_by_email: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          category: string
+          cheque_bank?: string | null
+          cheque_no?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_email?: string | null
+          direction: string
+          entry_date: string
+          entry_no: string
+          id?: string
+          instrument: string
+          kind: string
+          notes?: string | null
+          party_name?: string | null
+          purchase_id?: string | null
+          reference?: string | null
+          supplier_id?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+          voided_by_email?: string | null
+        }
+        Update: {
+          amount?: number
+          category?: string
+          cheque_bank?: string | null
+          cheque_no?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_email?: string | null
+          direction?: string
+          entry_date?: string
+          entry_no?: string
+          id?: string
+          instrument?: string
+          kind?: string
+          notes?: string | null
+          party_name?: string | null
+          purchase_id?: string | null
+          reference?: string | null
+          supplier_id?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+          voided_by_email?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cash_book_entries_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cash_book_entries_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       categories: {
         Row: {
           created_at: string
@@ -2490,6 +2581,7 @@ export type Database = {
         Returns: string
       }
       read_fiscal_books: { Args: { _year: number }; Returns: Json }
+      record_cash_book_entry: { Args: { _entry: Json }; Returns: string }
       record_customer_advance: {
         Args: {
           _amount: number
@@ -2535,6 +2627,10 @@ export type Database = {
       verify_cron_token: {
         Args: { _name: string; _token: string }
         Returns: boolean
+      }
+      void_cash_book_entry: {
+        Args: { _id: string; _reason: string }
+        Returns: undefined
       }
     }
     Enums: {
@@ -2591,6 +2687,7 @@ export type Database = {
         | "credit"
         | "old_gold"
         | "other"
+        | "cheque"
       quotation_status:
         | "draft"
         | "sent"
@@ -2792,6 +2889,7 @@ export const Constants = {
         "credit",
         "old_gold",
         "other",
+        "cheque",
       ],
       quotation_status: [
         "draft",
