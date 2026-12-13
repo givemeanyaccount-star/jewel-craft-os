@@ -17,6 +17,7 @@
 # Customer advances
 - [x] Save customer advance balance (dated) and apply on future bills.
 - [x] Show each advance's paid date on printed bills.
+- [x] Recognize dated sale-time advances on existing bills and previews without double-counting; 71 focused tests pass and bill INV-2083-84-00049 shows its Rs 1,99,000 advance, paid date and zero net payable in print preview.
 
 # Shop reset & import
 - [x] Reset: password + phrase (emailed code not done — no sender email), backup download, server-side wipe, setup checklist

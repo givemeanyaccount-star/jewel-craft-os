@@ -90,9 +90,11 @@ export function computeInvoiceTaxes(opts: {
 /** Reference tag on payments that came out of a customer's saved advance balance. */
 export const CUSTOMER_ADVANCE_REF = "CUST_ADVANCE";
 
-/** True when a payment row is a previously paid advance (order or customer balance). */
+/** Recognizes order, saved customer and dated sale-time advances for every bill view. */
 export function isAdvanceRow(p: { order_id?: string | null; reference?: string | null; method?: string | null } | null | undefined): boolean {
-  return !!p && p.method !== "old_gold" && (!!p.order_id || p.reference === CUSTOMER_ADVANCE_REF);
+  return !!p && p.method !== "old_gold" && (
+    !!p.order_id || p.reference === CUSTOMER_ADVANCE_REF || p.reference === "ADVANCE" || p.method === "advance"
+  );
 }
 
 export function advanceReceivedFromPayments(
