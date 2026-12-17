@@ -1,0 +1,2 @@
+ALTER TABLE public.karigar_payments DROP CONSTRAINT karigar_payments_created_by_fkey, ADD CONSTRAINT karigar_payments_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+ALTER TABLE public.karigar_accruals DROP CONSTRAINT karigar_accruals_created_by_fkey, ADD CONSTRAINT karigar_accruals_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL;

@@ -113,6 +113,13 @@
       "when": 1796792621186,
       "tag": "0015_cash_book_entries",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797506120277,
+      "tag": "0016_allow_staff_removal_with_karigar_history",
+      "breakpoints": true
     }
   ]
 }

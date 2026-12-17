@@ -204,17 +204,23 @@ const RoleManagement = () => {
 
   const removeUser = async (u: UserRow) => {
     setPending(`del:${u.id}`);
-    const { data, error } = await supabase.functions.invoke("admin-users", {
-      body: { action: "delete", user_id: u.id },
-    });
-    setPending(null);
-    setDeleteTarget(null);
-    if (error || data?.error) {
-      toast({ title: "Delete failed", description: data?.error ?? error?.message, variant: "destructive" });
-      return;
+    try {
+      const { data, error } = await supabase.functions.invoke("admin-users", {
+        body: { action: "delete", user_id: u.id },
+      });
+      const message = await fnError(error, data);
+      if (message) {
+        toast({ title: "Delete failed", description: message, variant: "destructive" });
+        return;
+      }
+      toast({ title: "User removed" });
+      setUsers((prev) => prev.filter((x) => x.id !== u.id));
+      setDeleteTarget(null);
+    } catch (error) {
+      toast({ title: "Delete failed", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
+    } finally {
+      setPending(null);
     }
-    toast({ title: "User removed" });
-    setUsers((prev) => prev.filter((x) => x.id !== u.id));
   };
 
 
@@ -283,6 +289,8 @@ const RoleManagement = () => {
                               variant="ghost"
                               size="icon"
                               className="text-destructive"
+                              aria-label={`Delete user ${u.full_name || u.email || u.username || "account"}`}
+                              disabled={pending?.startsWith("del:")}
                               onClick={() => setDeleteTarget(u)}
                             >
                               <Trash2 className="h-4 w-4" />
@@ -325,6 +333,33 @@ const RoleManagement = () => {
           </CardContent>
         </Card>
       </div>
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => {
+        if (!open && !pending?.startsWith("del:")) setDeleteTarget(null);
+      }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete user?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Permanently remove {deleteTarget?.full_name || deleteTarget?.email || deleteTarget?.username || "this account"}
+              {deleteTarget?.full_name && deleteTarget?.email ? ` (${deleteTarget.email})` : ""}?
+              {" "}They will no longer be able to sign in. Posted business records are kept. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending?.startsWith("del:")}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={pending?.startsWith("del:")}
+              onClick={(event) => {
+                event.preventDefault();
+                if (deleteTarget) void removeUser(deleteTarget);
+              }}
+            >
+              {pending?.startsWith("del:") ? "Deleting…" : "Delete user"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AppLayout>
   );
 };

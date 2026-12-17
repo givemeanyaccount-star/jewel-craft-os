@@ -1,3 +1,6 @@
+# User deletion
+- [x] Restore user deletion confirmation and clear failure messages; verified cancellation, server refusal, simulated success and phone layout with all delete requests intercepted. Karigar history constraints now preserve transactions on account removal; 241 tests passed.
+
 # Cash book
 - [x] Add cheque as a payment method and the cash book records (entries, cancel with reason, audit, permissions); rules checked against the database with everything undone afterwards.
 - [x] Day Book page: cash/cheque in and out, expected cash with cheques in hand, sales with payment due, manual entries, entry audit, CSV and print.
