@@ -224,7 +224,14 @@ Deno.serve(async (req) => {
 
       const { data: targetUser } = await admin.auth.admin.getUserById(targetId);
       const { error: delErr } = await admin.auth.admin.deleteUser(targetId);
-      if (delErr) return json({ error: delErr.message }, 400);
+      if (delErr) {
+        console.error("user delete refused", targetId, delErr.message);
+        const raw = delErr.message ?? "";
+        const friendly = /constraint|violates|fiscal|locked|Database error/i.test(raw)
+          ? "This account could not be removed because one of its saved records refused the change. Nothing was deleted. Please report this so the record can be corrected."
+          : raw || "The account could not be removed.";
+        return json({ error: friendly }, 400);
+      }
       await admin.from("audit_logs").insert({
         actor_id: userData.user.id,
         actor_email: userData.user.email ?? null,

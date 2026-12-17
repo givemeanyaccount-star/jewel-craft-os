@@ -120,6 +120,13 @@
       "when": 1797506120277,
       "tag": "0016_allow_staff_removal_with_karigar_history",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797507484231,
+      "tag": "0017_allow_staff_removal_on_locked_records",
+      "breakpoints": true
     }
   ]
 }

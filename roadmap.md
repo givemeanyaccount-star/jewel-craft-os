@@ -48,3 +48,8 @@
 - [x] Add URL-backed search, filters, exact-code sorting and 50/100-item pagination over the full accessible inventory.
 - [x] Remove Choose tags from Inventory and Tag design from Print Tags while preserving sidebar destinations.
 - [x] Run focused tests, typecheck and desktop/tablet/phone workflow checks (204 tests; search/back, filters, sorting, pagination, dialogs and saved views verified).
+
+# Staff removal with existing records
+- [x] Round over-long tax figures on 21 old bills; let closed-year and imported-bill locks allow clearing the staff link; untie stock items from the account.
+- [x] Verified by removing every account in an undone test with all years closed and all bills locked (all succeeded; other edits still refused).
+- [ ] Owner to correct 4 stock items whose stone weight exceeds gross weight (NOS-00003, NOS-00010, NOS-00018, NOS-00020).

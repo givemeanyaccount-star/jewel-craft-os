@@ -342,7 +342,7 @@ const RoleManagement = () => {
             <AlertDialogDescription>
               Permanently remove {deleteTarget?.full_name || deleteTarget?.email || deleteTarget?.username || "this account"}
               {deleteTarget?.full_name && deleteTarget?.email ? ` (${deleteTarget.email})` : ""}?
-              {" "}They will no longer be able to sign in. Posted business records are kept. This cannot be undone.
+              {" "}They will no longer be able to sign in. Bills and other records they made are kept, but will no longer show who created them. This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
