@@ -183,6 +183,7 @@ export function NewOrderDialog({ open, onOpenChange, onSaved, initialCustomer }:
     if (!lines.some((l) => l.description.trim())) return toast.error("Add at least one item");
     setSaving(true);
     try {
+      let advanceLost = "";
       const order_no = await nextOrderNo();
       const { data: order, error } = await supabase.from("orders").insert({
         order_no, customer_id: customer.id, order_date: orderDate,
@@ -224,13 +225,22 @@ export function NewOrderDialog({ open, onOpenChange, onSaved, initialCustomer }:
       })));
 
       if (advance > 0) {
-        await supabase.from("payments").insert({
+        const { error: aErr } = await supabase.from("payments").insert({
           order_id: order.id, customer_id: customer.id, amount: round2(advance),
           method: advanceMethod as any, notes: `Advance for order ${order_no}`, created_by: user?.id,
         } as any);
+        if (aErr) {
+          // The order must not claim an advance that has no saved receipt.
+          await supabase.from("orders").update({ advance_paid: 0 }).eq("id", order.id);
+          advanceLost = aErr.message;
+        }
       }
 
-      toast.success(`Order ${order_no} created`);
+      if (advanceLost) {
+        toast.error(`Order ${order_no} was saved, but its advance was not recorded. Enter the advance again on the next screen.`, {
+          description: advanceLost, duration: Infinity, closeButton: true,
+        });
+      } else toast.success(`Order ${order_no} created`);
       setCreatedOrder({ id: order.id, order_no });
     } catch (e: any) { toast.error(e.message); } finally { setSaving(false); }
   }

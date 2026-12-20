@@ -740,10 +740,11 @@ function CancelOrderDialog({ open, onOpenChange, order, items, receipts, advance
 
 
       if (advanceAction === "refund" && advanceTotal > 0) {
-        await supabase.from("payments").insert({
+        const { error: rErr } = await supabase.from("payments").insert({
           order_id: order.id, customer_id: order.customer_id, amount: -advanceTotal,
           method: "cash" as any, notes: `Advance refunded — order ${order.order_no} cancelled`, created_by: userId,
         } as any);
+        if (rErr) throw new Error(`The order was cancelled, but the advance refund was not recorded: ${rErr.message}`);
         await supabase.from("orders").update({ advance_paid: 0 }).eq("id", order.id);
       }
 
