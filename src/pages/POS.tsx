@@ -1,3 +1,4 @@
+import { buildSalePaymentRows } from "@/lib/salePayments";
 import { toBSLong } from "@/lib/nepaliDate";
 import { nepalToday as todayISO } from "@/lib/fiscalYear";
 import { DraftBillPreview } from "@/components/PrintDocument";
@@ -781,16 +782,16 @@ function PosScreen({ reload }: { reload: () => void }) {
       const { error: lErr } = await supabase.from("invoice_items").insert(lines as any);
       if (lErr) throw lErr;
 
+      // From here on the bill exists: a payment line that fails to save is reported
+      // after posting instead of leaving a paid bill that silently has no receipts.
+      const payProblems: string[] = [];
       const validPays = payments.filter((p) => Number(p.amount) > 0);
       if (validPays.length) {
-        await supabase.from("payments").insert(validPays.map((p) => ({
-          invoice_id: inv.id, customer_id: customerId, amount: Number(p.amount),
-          method: (p.method === "advance" ? "cash" : p.method) as any, created_by: user?.id,
-          ...(p.method === "advance" ? {
-            paid_at: new Date(`${p.paid_on || todayISO()}T12:00:00+05:45`).toISOString(),
-            reference: "ADVANCE", notes: `Advance paid on ${p.paid_on || todayISO()}`,
-          } : p.method === "cheque" && p.cheque_no?.trim() ? { notes: `Cheque no. ${p.cheque_no.trim()}` } : {}),
-        })));
+        const { error: pErr } = await supabase.from("payments").insert(buildSalePaymentRows(validPays, {
+          invoiceId: inv.id, customerId, userId: user?.id ?? null,
+          today: todayISO(), now: new Date().toISOString(),
+        }) as any);
+        if (pErr) payProblems.push(pErr.message);
       }
 
       if (order) {
@@ -838,25 +839,27 @@ function PosScreen({ reload }: { reload: () => void }) {
         const reason = oldMetalSurplus > 0.004 && refundFromAdvance > 0.004
           ? "excess old metal and advance"
           : oldMetalSurplus > 0.004 ? "excess old metal" : "excess advance";
-        await supabase.from("payments").insert({
+        const { error: rErr } = await supabase.from("payments").insert({
           invoice_id: inv.id, customer_id: customerId, amount: round2(-refund),
           method: refundMethod as any, reference: "REFUND",
           notes: `${REFUND_NOTE} of ${reason} on invoice ${invNumber}`,
           created_by: user?.id,
         } as any);
+        if (rErr) payProblems.push(rErr.message);
       }
 
       // Over-tender: money given straight back at the counter, in the mode the
       // largest tendered line used, so the payment-mode ledger nets out per mode.
       if (changeReturned > 0.004) {
         const biggest = [...validPays].sort((a, b) => Number(b.amount) - Number(a.amount))[0];
-        await supabase.from("payments").insert({
+        const { error: cErr } = await supabase.from("payments").insert({
           invoice_id: inv.id, customer_id: customerId, amount: round2(-changeReturned),
           method: (biggest?.method ?? payments[0]?.method ?? "cash") as any,
           reference: "CHANGE",
           notes: `${CHANGE_NOTE} on invoice ${invNumber}`,
           created_by: user?.id,
         } as any);
+        if (cErr) payProblems.push(cErr.message);
       }
 
 
@@ -878,7 +881,11 @@ function PosScreen({ reload }: { reload: () => void }) {
       }
 
 
-      toast.success(`Invoice ${invNumber} created`);
+      if (payProblems.length) {
+        toast.error(`Invoice ${invNumber} was saved, but its payment lines were not recorded. Do not bill it again — report this bill number so the payment can be added.`, {
+          description: payProblems[0], duration: Infinity, closeButton: true,
+        });
+      } else toast.success(`Invoice ${invNumber} created`);
       // The bill is posted — the local draft has served its purpose.
       clearPosDraft();
       draftDirty.current = false;
