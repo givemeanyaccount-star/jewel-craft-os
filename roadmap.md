@@ -56,4 +56,5 @@
 
 ## Lost payment lines on sales bills
 - [x] Checkout saves a dated advance together with other payment modes and reports any payment line that fails to save.
-- [ ] Restore payment lines on 13 bills (INV-2083-84-00013, 31, 39, 50, 52, 53, 56, 57, 58, 64, 65, 66, 68) — waiting on the owner's choice of advance/cash split.
+- [x] Restore twelve missing receipts as cash on their sale dates per the owner's instruction; Rs 43,62,500 restored with twelve audit records, verified one matching receipt per bill and unchanged balances.
+- [ ] Restore bill INV-2083-84-00058's receipt — waiting for the owner to clarify Rs 1,44,500 original receipt versus Rs 718.91 net paid; existing Rs 1,43,781.09 refund preserved.
