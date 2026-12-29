@@ -6,7 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { NumberField } from "@/components/ui/number-field";
 import { UnitNumberField } from "@/components/ui/unit-number-field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { X } from "lucide-react";
+import { X, ChevronDown, ChevronUp } from "lucide-react";
 import { npr, computeNetWeight, gmsWithTola } from "@/lib/format";
 import { estimateOrderLine } from "@/lib/orders";
 import { KarigarSelect } from "@/components/KarigarSelect";
@@ -147,28 +147,13 @@ export function OrderLineFields({ line, patch, cats, karigars, onKarigarCreated,
 }) {
   const net = lineNet(line);
   const est = lineEstimate(line);
+  const [more, setMore] = useState(() => !!(line.category_id || line.karigar_id || line.notes?.trim()));
 
   return (
     <div className="grid gap-3 sm:grid-cols-4">
-      <div className="sm:col-span-2">
-        <Label>Description *</Label>
-        <Input value={line.description} onChange={(e) => patch({ description: e.target.value })} placeholder="e.g. Custom bridal necklace" />
-      </div>
-      <div>
-        <Label>Category</Label>
-        <Select value={line.category_id ?? "none"} onValueChange={(v) => patch({ category_id: v === "none" ? null : v })}>
-          <SelectTrigger><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">—</SelectItem>
-            {cats.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </div>
-      <div>
-        <Label>Karigar</Label>
-        <KarigarSelect karigars={karigars} value={line.karigar_id} valueName={line.karigar_name}
-          onChange={(id, name) => patch({ karigar_id: id, karigar_name: name })}
-          onKarigarCreated={onKarigarCreated} />
+      <div className="sm:col-span-4">
+        <Label>Item *</Label>
+        <Input value={line.description} onChange={(e) => patch({ description: e.target.value })} placeholder="e.g. Necklace, Ring, Bangle pair" />
       </div>
       <div>
         <Label>Metal</Label>
@@ -231,12 +216,6 @@ export function OrderLineFields({ line, patch, cats, karigars, onKarigarCreated,
         {minQuantity > 1 && <p className="mt-1 text-[11px] text-muted-foreground">Cannot go below {minQuantity} (already received)</p>}
       </div>
 
-      <div className="sm:col-span-4">
-        <Label>Design / detail notes</Label>
-        <Textarea rows={2} value={line.notes ?? ""} onChange={(e) => patch({ notes: e.target.value })}
-          placeholder="Stone details, finish, engraving, size, customer instructions..." />
-      </div>
-
       <div className="sm:col-span-4 space-y-2">
         <div className="flex items-center gap-2">
           <ImageCaptureButton label="Add reference photo" title="Reference photo"
@@ -250,6 +229,37 @@ export function OrderLineFields({ line, patch, cats, karigars, onKarigarCreated,
           onRemoveFile={(i) => patch({ newFiles: line.newFiles.filter((_, ix) => ix !== i) })}
         />
       </div>
+
+      <div className="sm:col-span-4">
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground" onClick={() => setMore((v) => !v)}>
+          {more ? <ChevronUp className="mr-1 h-3.5 w-3.5" /> : <ChevronDown className="mr-1 h-3.5 w-3.5" />}
+          {more ? "Hide extra details" : "Category, karigar and design notes"}
+        </Button>
+      </div>
+      {more && (<>
+      <div className="sm:col-span-4">
+        <Label>Design / detail notes</Label>
+        <Textarea rows={2} value={line.notes ?? ""} onChange={(e) => patch({ notes: e.target.value })}
+          placeholder="Stone details, finish, engraving, size, customer instructions..." />
+      </div>
+
+      <div>
+        <Label>Category</Label>
+        <Select value={line.category_id ?? "none"} onValueChange={(v) => patch({ category_id: v === "none" ? null : v })}>
+          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">—</SelectItem>
+            {cats.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+      <div>
+        <Label>Karigar</Label>
+        <KarigarSelect karigars={karigars} value={line.karigar_id} valueName={line.karigar_name}
+          onChange={(id, name) => patch({ karigar_id: id, karigar_name: name })}
+          onKarigarCreated={onKarigarCreated} />
+      </div>
+      </>)}
 
       <div className="sm:col-span-4 flex items-end justify-end text-sm">
         <span className="text-muted-foreground">Net {gmsWithTola(net)} · Estimate&nbsp;</span>

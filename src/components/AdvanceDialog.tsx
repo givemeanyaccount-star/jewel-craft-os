@@ -8,7 +8,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { NumberField } from "@/components/ui/number-field";
 import { DateField } from "@/components/DateField";
 import { DateText } from "@/components/DateText";
-import { todayISO } from "@/lib/orders";
+import { todayISO, OLD_METAL_PENDING_REF, isOldMetalPending } from "@/lib/orders";
+import { Badge } from "@/components/ui/badge";
 import { Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { npr, round2, CUSTOMER_ADVANCE_REF } from "@/lib/format";
@@ -51,6 +52,12 @@ export function AdvanceDialog({
   const [editing, setEditing] = useState<{ id: string; mode: "adjust" | "reverse"; amount: number } | null>(null);
   const [editAmount, setEditAmount] = useState(0);
   const [editReason, setEditReason] = useState("");
+  /** Old metal on an order: write the receipt now, or agree a value and write it later. */
+  const [metalMode, setMetalMode] = useState<"now" | "later">("now");
+  const [metalValue, setMetalValue] = useState(0);
+  const [metalNote, setMetalNote] = useState("");
+  /** The value-only old metal entry whose receipt is being written. */
+  const [completing, setCompleting] = useState<any>(null);
 
   async function submitEdit() {
     if (!editing) return;
@@ -66,6 +73,7 @@ export function AdvanceDialog({
   useEffect(() => {
     if (!open) return;
     setAmount(0); setMethod("cash"); setReference(""); setPaidOn(todayISO());
+    setMetalMode("now"); setMetalValue(0); setMetalNote(""); setCompleting(null);
     loadEntries();
   }, [open]);
 
@@ -82,7 +90,13 @@ export function AdvanceDialog({
     }
   }
 
-  async function recordPayment(amt: number, m: string, ref: string | null) {
+  async function syncOrderAdvance() {
+    const { data: pays } = await supabase.from("payments").select("amount").eq("order_id", orderId);
+    const total = round2((pays ?? []).reduce((a: number, p: any) => a + Number(p.amount ?? 0), 0));
+    await supabase.from("orders").update({ advance_paid: total }).eq("id", orderId);
+  }
+
+  async function recordPayment(amt: number, m: string, ref: string | null, opts: { paidAt?: string; note?: string } = {}) {
     if (!orderId) {
       const { error: rErr } = await supabase.rpc("record_customer_advance" as any, {
         _customer_id: customerId, _amount: round2(amt), _method: m, _paid_on: paidOn || todayISO(), _reference: ref,
@@ -93,18 +107,28 @@ export function AdvanceDialog({
     const { error } = await supabase.from("payments").insert({
       order_id: orderId || null, customer_id: customerId, amount: round2(amt),
       method: m as any, reference: orderId ? ref : CUSTOMER_ADVANCE_REF,
-      paid_at: new Date(`${paidOn || todayISO()}T12:00:00+05:45`).toISOString(),
-      notes: orderId
+      paid_at: opts.paidAt ?? new Date(`${paidOn || todayISO()}T12:00:00+05:45`).toISOString(),
+      notes: opts.note ? opts.note : orderId
         ? `Advance for order ${orderNo} paid on ${paidOn || todayISO()}`
         : `Customer advance paid on ${paidOn || todayISO()}${ref ? ` · ${ref}` : ""}`,
       created_by: userId,
     } as any);
     if (error) throw error;
-    const { data: pays } = await supabase.from("payments").select("amount").eq("order_id", orderId);
-    const total = round2((pays ?? []).reduce((a: number, p: any) => a + Number(p.amount ?? 0), 0));
-    await supabase.from("orders").update({ advance_paid: total }).eq("id", orderId);
+    await syncOrderAdvance();
     await loadEntries();
     onChanged?.();
+  }
+
+  /** Old metal agreed by value only; its purchase receipt is written later from this same window. */
+  async function saveMetalLater() {
+    if (metalValue <= 0) return toast.error("Enter the agreed old metal value");
+    try {
+      await recordPayment(metalValue, "old_gold", OLD_METAL_PENDING_REF, {
+        note: `Old metal value agreed for order ${orderNo} — receipt pending${metalNote.trim() ? ` · ${metalNote.trim()}` : ""}`,
+      });
+      toast.success("Old metal value added to the advance. Write its receipt when the metal is weighed.");
+      setMetalValue(0); setMetalNote(""); setMethod("cash");
+    } catch (e: any) { toast.error(e.message); }
   }
 
   async function saveSimple() {
@@ -118,8 +142,24 @@ export function AdvanceDialog({
 
   async function onOldMetalSaved(result: OldGoldSaveResult) {
     try {
-      await recordPayment(result.total, "old_gold", result.receiptNumber);
-      toast.success("Old metal advance recorded");
+      const pending = completing;
+      await recordPayment(result.total, "old_gold", result.receiptNumber, pending ? {
+        paidAt: pending.paid_at, note: `Old metal advance for order ${orderNo} · receipt ${result.receiptNumber}`,
+      } : {});
+      if (pending) {
+        // The receipt replaces the value-only entry, so the old metal is not counted twice.
+        const { error: dErr } = await supabase.from("payments").delete().eq("id", pending.id);
+        if (dErr) {
+          toast.error(`Receipt ${result.receiptNumber} was saved, but the earlier value-only entry of ${npr(pending.amount)} could not be removed, so the old metal is counted twice. Ask a manager to remove it.`,
+            { description: dErr.message, duration: Infinity, closeButton: true });
+        } else {
+          const diff = round2(result.total - Number(pending.amount));
+          toast.success(Math.abs(diff) < 0.005 ? "Old metal receipt added"
+            : `Old metal receipt added. Value changed from ${npr(pending.amount)} to ${npr(result.total)}.`);
+        }
+        setCompleting(null);
+        await syncOrderAdvance(); await loadEntries(); onChanged?.();
+      } else toast.success("Old metal advance recorded");
       if (window.confirm("Print the old metal purchase receipt now?")) {
         await printOldMetalReceipt(result.id, `Advance on order ${orderNo}`);
       }
@@ -147,9 +187,15 @@ export function AdvanceDialog({
             <div className="max-h-28 space-y-1 overflow-y-auto">
               {entries.map((p) => (
                 <div key={p.id} className="flex justify-between text-xs">
-                  <span className="capitalize"><DateText value={p.paid_at?.slice(0, 10)} /> · {p.method?.replace("_", " ")} {p.reference && p.reference !== "CUST_ADVANCE" && `· ${p.reference}`}</span>
+                  <span className="capitalize"><DateText value={p.paid_at?.slice(0, 10)} /> · {p.method === "old_gold" ? "old metal" : p.method?.replace("_", " ")} {p.reference && p.reference !== "CUST_ADVANCE" && !isOldMetalPending(p) && `· ${p.reference}`}
+                    {isOldMetalPending(p) && <Badge variant="outline" className="ml-1 border-amber-500 text-[10px] normal-case text-amber-700">Receipt pending</Badge>}
+                  </span>
                   <span className="flex items-center gap-1">
                     {npr(p.amount)}
+                    {isOldMetalPending(p) && (
+                      <Button size="sm" variant="outline" className="h-5 px-1.5 text-[11px]"
+                        onClick={() => { setCompleting(p); setMethod("old_gold"); setMetalMode("now"); }}>Add receipt</Button>
+                    )}
                     {!orderId && (
                       <>
                         <Button size="sm" variant="ghost" className="h-5 px-1.5 text-[11px]"
@@ -181,15 +227,37 @@ export function AdvanceDialog({
           </div>
         )}
 
-        <div><Label>Date paid</Label><DateField value={paidOn} max={todayISO()} clearable={false} showToggle onChange={setPaidOn} /></div>
+        {!completing && <div><Label>Date paid</Label><DateField value={paidOn} max={todayISO()} clearable={false} showToggle onChange={setPaidOn} /></div>}
         {method === "old_gold" ? (
           <>
-            <Button size="sm" variant="ghost" className="w-fit" onClick={() => setMethod("cash")}>&larr; Use cash/bank instead</Button>
-            <OldGoldForm compact submitLabel="Record & Apply as Advance"
-              initialCustomer={customer ?? null} onSaved={onOldMetalSaved} />
+            <Button size="sm" variant="ghost" className="w-fit" onClick={() => { setMethod("cash"); setCompleting(null); }}>&larr; {completing ? "Cancel" : "Use cash/bank instead"}</Button>
+            {completing ? (
+              <p className="text-sm">Write the receipt for the old metal valued at <strong>{npr(completing.amount)}</strong>. The receipt's value replaces this figure.</p>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                <Button size="sm" variant={metalMode === "now" ? "default" : "outline"} onClick={() => setMetalMode("now")}>Write receipt now</Button>
+                <Button size="sm" variant={metalMode === "later" ? "default" : "outline"} onClick={() => setMetalMode("later")}>Value now, receipt later</Button>
+              </div>
+            )}
+            {metalMode === "later" && !completing ? (
+              <div className="space-y-3">
+                <div><Label>Agreed old metal value</Label><NumberField value={metalValue} onChange={setMetalValue} className="text-right" /></div>
+                <div><Label>Note (optional)</Label><Input value={metalNote} onChange={(e) => setMetalNote(e.target.value)} placeholder="e.g. old chain, about 1 tola" /></div>
+                <p className="text-xs text-muted-foreground">This value counts as advance on the order. Add the weight, purity and ID details later with “Add receipt”.</p>
+                <Button className="w-full" onClick={saveMetalLater}>Add Old Metal Value</Button>
+              </div>
+            ) : (
+              <OldGoldForm compact submitLabel={completing ? "Save Receipt" : "Record & Apply as Advance"}
+                initialCustomer={customer ?? null} onSaved={onOldMetalSaved} />
+            )}
           </>
         ) : (
           <div className="space-y-3">
+            {orderId && (
+              <Button variant="outline" className="w-full" onClick={() => { setMethod("old_gold"); setCompleting(null); }}>
+                Add old metal as advance
+              </Button>
+            )}
             <div><Label>Amount</Label><NumberField value={amount} onChange={setAmount} className="text-right" /></div>
             <div>
               <Label>Method</Label>

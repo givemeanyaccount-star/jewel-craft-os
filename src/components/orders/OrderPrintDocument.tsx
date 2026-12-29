@@ -6,6 +6,8 @@ import { amountInWords } from "@/lib/numberToWords";
 import { computeLineTotal, computeNetWeight, round2 } from "@/lib/format";
 import { useCompanyProfile, TOLA_IN_GRAMS } from "@/components/PrintDocument";
 import logoAsset from "@/assets/logo.png";
+import { useAppSettings } from "@/hooks/useAppSettings";
+import { orderEstimateBill, isOldMetalPending } from "@/lib/orders";
 
 const n2 = (v: number) => Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const n3 = (v: number) => Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -13,7 +15,7 @@ const n3 = (v: number) => Number(v || 0).toLocaleString("en-IN", { minimumFracti
 const PAYMENT_LABEL: Record<string, string> = {
   cash: "Cash", card: "Card", bank_transfer: "Bank Transfer", esewa: "eSewa",
   khalti: "Khalti", fonepay: "QR Scan / Fonepay", credit: "Credit",
-  old_gold: "Old Metal Trade-in", other: "Other",
+  old_gold: "Old Metal Trade-in", other: "Other", cheque: "Cheque",
 };
 
 export function orderRowMath(r: any) {
@@ -52,6 +54,7 @@ type Props = {
  */
 export function OrderPrintDocument({ mode, order, items, advances = [], cashierName, domId }: Props) {
   const profile = useCompanyProfile();
+  const { settings } = useAppSettings();
   const [logo, setLogo] = useState<string>(logoAsset);
   const [qr, setQr] = useState<string | null>(null);
   const [thumbs, setThumbs] = useState<string[]>([]);
@@ -92,7 +95,12 @@ export function OrderPrintDocument({ mode, order, items, advances = [], cashierN
   const cashAdvance = round2(advances.filter((p) => p.method !== "old_gold").reduce((a, p) => a + Number(p.amount ?? 0), 0));
   const metalAdvance = round2(advances.filter((p) => p.method === "old_gold").reduce((a, p) => a + Number(p.amount ?? 0), 0));
   const advanceTotal = round2(cashAdvance + metalAdvance);
-  const balance = round2(Math.max(0, estimate - advanceTotal));
+  // Same order as the sales bill: old metal comes off before SD tax, then cash/bank advances.
+  const bill = orderEstimateBill({
+    lines: live.map((i: any) => { const m = orderRowMath(i); return { amount: m.rowTotal, stones: m.stoneAmt * m.qty }; }),
+    advances, vatEnabled: settings.vat_enabled, vatRate: settings.vat_rate, sdTaxRate: settings.sd_tax_rate,
+  });
+  const balance = bill.balance;
 
   const bd = "1px solid #000";
   const cell: React.CSSProperties = { borderLeft: bd, borderRight: bd, padding: "4px 3px", verticalAlign: "top" };
@@ -237,7 +245,7 @@ export function OrderPrintDocument({ mode, order, items, advances = [], cashierN
         {/* FOOTER BAND */}
         <div className="pd-keep pd-tail" style={{ display: "table", width: "100%", tableLayout: "fixed", fontSize: "10px", borderTop: mode === "advance" ? "1.5px solid #000" : undefined }}>
           <div style={{ display: "table-cell", verticalAlign: "top", padding: "6px 10px", borderRight: bd }}>
-            <div><b>In Words:</b> {amountInWords(mode === "order" ? estimate : advanceTotal)}</div>
+            <div><b>In Words:</b> {amountInWords(mode === "order" ? bill.grossEstimate : advanceTotal)}</div>
             {thumbs.length > 0 && (
               <div style={{ display: "flex", gap: "6px", margin: "8px 0 6px" }}>
                 {thumbs.map((src, i) => (
@@ -260,7 +268,9 @@ export function OrderPrintDocument({ mode, order, items, advances = [], cashierN
                     <td style={{ border: bd, padding: "3px 6px" }}>{toADDate(p.paid_at)}</td>
                     <td style={{ border: bd, padding: "3px 6px" }}>
                       {PAYMENT_LABEL[p.method] ?? p.method}
-                      {p.reference && <div style={{ fontSize: "8px", color: "#777" }}>{p.reference}</div>}
+                      {isOldMetalPending(p)
+                        ? <div style={{ fontSize: "8px", color: "#777" }}>Value agreed · receipt pending</div>
+                        : p.reference && <div style={{ fontSize: "8px", color: "#777" }}>{p.reference}</div>}
                     </td>
                     <td style={{ border: bd, padding: "3px 6px", textAlign: "right" }}>{n2(Number(p.amount))}</td>
                   </tr>
@@ -271,9 +281,11 @@ export function OrderPrintDocument({ mode, order, items, advances = [], cashierN
 
           <div style={{ display: "table-cell", verticalAlign: "top", width: "260px" }}>
             {tot("Estimated Amount", n2(estimate), { fontWeight: "bold", fontSize: "13px", borderBottom: bd })}
-            {tot("Advance (cash / bank)", n2(cashAdvance))}
-            {tot("Advance (old metal)", n2(metalAdvance))}
-            {tot("Total Advance", n2(advanceTotal), { borderTop: bd, borderBottom: bd })}
+            {bill.oldMetal > 0 && tot("Less: Old Metal", n2(bill.oldMetal))}
+            {tot(`SD Tax (${settings.sd_tax_rate}%)`, n2(bill.tax.sdTax))}
+            {bill.tax.vat > 0 && tot(`VAT on stones (${settings.vat_rate}%)`, n2(bill.tax.vat))}
+            {tot("Net Estimate", n2(bill.netEstimate), { fontWeight: "bold", borderTop: bd, borderBottom: bd })}
+            {tot("Less: Advance Paid", n2(cashAdvance), { borderBottom: bd })}
             {tot("Estimated Balance", n2(balance), { fontWeight: "bold", fontSize: "13px", borderBottom: bd })}
           </div>
         </div>

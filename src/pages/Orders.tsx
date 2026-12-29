@@ -29,8 +29,9 @@ import {
 } from "@/components/orders/OrderLineFields";
 import {
   ORDER_STATUS_LABEL, ORDER_ITEM_LABEL, ORDER_ITEM_COLOR,
-  fetchRateOn, nextOrderNo, todayISO, logOrderItemStatus, saveLinePhotos,
+  fetchRateOn, nextOrderNo, todayISO, logOrderItemStatus, saveLinePhotos, orderEstimateBill,
 } from "@/lib/orders";
+import { useAppSettings } from "@/hooks/useAppSettings";
 
 
 export default function Orders() {
@@ -152,8 +153,7 @@ export function NewOrderDialog({ open, onOpenChange, onSaved, initialCustomer }:
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<OrderLine[]>([blankOrderLine(todayISO())]);
   const [cats, setCats] = useState<any[]>([]);
-  const [advance, setAdvance] = useState(0);
-  const [advanceMethod, setAdvanceMethod] = useState("cash");
+  const { settings } = useAppSettings();
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -161,7 +161,7 @@ export function NewOrderDialog({ open, onOpenChange, onSaved, initialCustomer }:
     setCreatedOrder(null);
     setCustomer(initialCustomer ?? null);
     setOrderDate(todayISO()); setPromised(""); setNotes("");
-    setLines([blankOrderLine(todayISO())]); setAdvance(0); setAdvanceMethod("cash");
+    setLines([blankOrderLine(todayISO())]);
     supabase.from("categories").select("id, name").order("name").then(({ data }) => setCats(data ?? []));
   }, [open]);
 
@@ -177,18 +177,21 @@ export function NewOrderDialog({ open, onOpenChange, onSaved, initialCustomer }:
   }
 
   const total = round2(lines.reduce((a, l) => a + lineEstimate(l), 0));
+  const bill = orderEstimateBill({
+    lines: lines.map((l) => ({ amount: lineEstimate(l), stones: Number(l.stone_value || 0) * Number(l.quantity || 1) })),
+    vatEnabled: settings.vat_enabled, vatRate: settings.vat_rate, sdTaxRate: settings.sd_tax_rate,
+  });
 
   async function save() {
     if (!customer) return toast.error("Select a customer");
     if (!lines.some((l) => l.description.trim())) return toast.error("Add at least one item");
     setSaving(true);
     try {
-      let advanceLost = "";
       const order_no = await nextOrderNo();
       const { data: order, error } = await supabase.from("orders").insert({
         order_no, customer_id: customer.id, order_date: orderDate,
         promised_date: promised || null, notes: notes || null,
-        estimated_total: total, advance_paid: round2(advance), created_by: user?.id,
+        estimated_total: total, advance_paid: 0, created_by: user?.id,
       } as any).select().single();
       if (error) throw error;
 
@@ -224,23 +227,7 @@ export function NewOrderDialog({ open, onOpenChange, onSaved, initialCustomer }:
         note: "Order booked", changed_by: user?.id,
       })));
 
-      if (advance > 0) {
-        const { error: aErr } = await supabase.from("payments").insert({
-          order_id: order.id, customer_id: customer.id, amount: round2(advance),
-          method: advanceMethod as any, notes: `Advance for order ${order_no}`, created_by: user?.id,
-        } as any);
-        if (aErr) {
-          // The order must not claim an advance that has no saved receipt.
-          await supabase.from("orders").update({ advance_paid: 0 }).eq("id", order.id);
-          advanceLost = aErr.message;
-        }
-      }
-
-      if (advanceLost) {
-        toast.error(`Order ${order_no} was saved, but its advance was not recorded. Enter the advance again on the next screen.`, {
-          description: advanceLost, duration: Infinity, closeButton: true,
-        });
-      } else toast.success(`Order ${order_no} created`);
+      toast.success(`Order ${order_no} saved — now record any advance or old metal`);
       setCreatedOrder({ id: order.id, order_no });
     } catch (e: any) { toast.error(e.message); } finally { setSaving(false); }
   }
@@ -266,21 +253,7 @@ export function NewOrderDialog({ open, onOpenChange, onSaved, initialCustomer }:
           <div className="sm:col-span-3"><CustomerSelector value={customer} onChange={setCustomer} /></div>
           <div><Label>Order date</Label><DateField showToggle value={orderDate} onChange={(v) => setOrderDate(v)} /></div>
           <div><Label>Promised delivery</Label><DateField value={promised} onChange={(v) => setPromised(v)} /></div>
-          <div>
-            <Label>Advance received</Label>
-            <div className="flex gap-1">
-              <NumberField value={advance} onChange={setAdvance} className="text-right" />
-              <Select value={advanceMethod} onValueChange={setAdvanceMethod}>
-                <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {["cash", "cheque", "bank_transfer", "esewa", "khalti", "fonepay", "other"].map((m) => (
-                    <SelectItem key={m} value={m} className="capitalize">{m.replace("_", " ")}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <p className="mt-1 text-[11px] text-muted-foreground">Quick cash/bank advance now. You can add more — including old metal trade-in — right after saving.</p>
-          </div>
+          <p className="self-end text-xs text-muted-foreground">Advance and old metal are recorded on the next step, after the items are saved.</p>
         </div>
 
         <div className="mt-2 space-y-3">
@@ -308,10 +281,13 @@ export function NewOrderDialog({ open, onOpenChange, onSaved, initialCustomer }:
         <div><Label>Notes</Label><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
 
         <DialogFooter className="items-center gap-3 sm:justify-between">
-          <div className="text-sm">Estimated total: <strong>{npr(total)}</strong></div>
+          <div className="text-sm">
+            <span className="text-muted-foreground">Items {npr(bill.goods)} · SD tax {npr(bill.tax.sdTax)}{bill.tax.vat > 0 ? ` · VAT ${npr(bill.tax.vat)}` : ""} · </span>
+            Estimate <strong>{npr(bill.grossEstimate)}</strong>
+          </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button onClick={save} disabled={saving}>{saving ? "Saving..." : "Create order"}</Button>
+            <Button onClick={save} disabled={saving}>{saving ? "Saving..." : "Save & add advance"}</Button>
           </div>
         </DialogFooter>
       </DialogContent>

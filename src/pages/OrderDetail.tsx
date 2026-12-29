@@ -25,6 +25,8 @@ import { uploadImage } from "@/lib/storage";
 import { printDocument } from "@/components/PrintDocument";
 import { OrderPrintDocument } from "@/components/orders/OrderPrintDocument";
 import { AdvanceDialog } from "@/components/AdvanceDialog";
+import { useAppSettings } from "@/hooks/useAppSettings";
+import { orderEstimateBill, isOldMetalPending } from "@/lib/orders";
 import { fetchOrderBills, removeOrderBill, type JobBill } from "@/lib/jobBills";
 import {
   OrderLineFields, OrderLine, lineFromRow, lineNet, lineEstimate,
@@ -100,6 +102,13 @@ export default function OrderDetail() {
     () => round2(items.filter((i) => i.status !== "cancelled").reduce((a, i) => a + Number(i.estimated_amount ?? 0), 0)),
     [items],
   );
+  const { settings } = useAppSettings();
+  const bill = useMemo(() => orderEstimateBill({
+    lines: items.filter((i) => i.status !== "cancelled").map((i) => ({
+      amount: Number(i.estimated_amount ?? 0), stones: Number(i.stone_value ?? 0) * Math.max(1, Number(i.quantity ?? 1)),
+    })),
+    advances, vatEnabled: settings.vat_enabled, vatRate: settings.vat_rate, sdTaxRate: settings.sd_tax_rate,
+  }), [items, advances, settings]);
   const billableCount = items.reduce((a, i) => a + (i.status === "cancelled" ? 0 : lineProgress(i).billable), 0);
 
   async function refresh() {
@@ -270,9 +279,13 @@ export default function OrderDetail() {
               <Row label="Phone" value={order.customers?.phone ?? "-"} />
               <Row label="Order date" value={order.order_date} />
               <Row label="Promised" value={order.promised_date ?? "-"} highlight={!!overdue} />
-              <Row label="Estimated total" value={npr(estimate)} />
-              <Row label="Advance received (kept on order)" value={npr(advanceTotal)} />
-              <Row label="Balance (est.)" value={npr(Math.max(0, estimate - advanceTotal))} />
+              <Row label="Items estimate" value={npr(estimate)} />
+              {bill.oldMetal > 0 && <Row label="Less: old metal" value={`− ${npr(bill.oldMetal)}`} />}
+              <Row label={`SD tax (${settings.sd_tax_rate}%)`} value={npr(bill.tax.sdTax)} />
+              {bill.tax.vat > 0 && <Row label="VAT on stones" value={npr(bill.tax.vat)} />}
+              <Row label="Net estimate" value={npr(bill.netEstimate)} />
+              <Row label="Less: advance paid" value={`− ${npr(bill.cashAdvance)}`} />
+              <Row label="Balance (est.)" value={npr(bill.balance)} highlight />
               {order.notes && <p className="pt-2 text-xs text-muted-foreground">{order.notes}</p>}
               {order.cancel_reason && <p className="pt-2 text-xs text-destructive">Cancelled: {order.cancel_reason}</p>}
             </CardContent>
@@ -288,7 +301,12 @@ export default function OrderDetail() {
             <CardContent className="space-y-1 text-sm">
               {advances.length === 0 ? <p className="text-muted-foreground">No advance recorded</p> : advances.map((p) => (
                 <div key={p.id} className="flex justify-between border-b py-1 last:border-0">
-                  <span className="capitalize text-muted-foreground">{p.method.replace("_", " ")} · {new Date(p.paid_at).toLocaleDateString()}</span>
+                  <span className="capitalize text-muted-foreground">
+                    {p.method === "old_gold" ? "old metal" : p.method.replace("_", " ")} · {new Date(p.paid_at).toLocaleDateString()}
+                    {isOldMetalPending(p) && (
+                      <button type="button" className="ml-1 normal-case text-amber-700 underline" onClick={() => setAdvOpen(true)}>receipt pending — add</button>
+                    )}
+                  </span>
                   <span className={Number(p.amount) < 0 ? "text-destructive" : ""}>{npr(p.amount)}</span>
                 </div>
               ))}

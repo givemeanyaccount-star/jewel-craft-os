@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import { computeLineTotal, computeNetWeight, nextNumber, round2 } from "@/lib/format";
+import { computeInvoiceTaxes, computeLineTotal, computeNetWeight, nextNumber, round2, type TaxBreakdown } from "@/lib/format";
 
 export const ORDER_ITEM_FLOW = ["pending", "assigned", "in_progress", "received", "in_stock", "billed"] as const;
 export type OrderItemStatus = (typeof ORDER_ITEM_FLOW)[number] | "cancelled";
@@ -301,5 +301,48 @@ export async function orderDashboardStats(): Promise<OrderDashboardStats> {
     readyToBill: rows.filter((o) => (o.order_items ?? []).some((i: any) => lineProgress(i).billable > 0)).length,
 
     advanceHeld: round2(rows.reduce((a, o) => a + Number(o.advance_paid ?? 0), 0)),
+  };
+}
+
+/** Marks an old-metal advance whose value was agreed at booking but whose receipt is not written yet. */
+export const OLD_METAL_PENDING_REF = "OG-PENDING";
+export const isOldMetalPending = (p: any) => p?.method === "old_gold" && p?.reference === OLD_METAL_PENDING_REF;
+
+export interface OrderEstimateBill {
+  /** Goods value before tax (metal + wastage + making + stones). */
+  goods: number;
+  oldMetal: number;
+  cashAdvance: number;
+  tax: TaxBreakdown;
+  /** Goods + taxes, before old metal and advances. */
+  grossEstimate: number;
+  /** After old metal, before cash/bank advances. */
+  netEstimate: number;
+  balance: number;
+}
+
+/**
+ * Order estimate worked out the same way as a sales bill: old metal is deducted
+ * before SD tax, VAT applies to stones only when enabled, then cash/bank advances come off.
+ */
+export function orderEstimateBill(input: {
+  lines: Array<{ amount: number; stones?: number }>;
+  advances?: Array<{ method?: string; amount?: number | string }>;
+  vatEnabled?: boolean; vatRate?: number; sdTaxRate?: number;
+}): OrderEstimateBill {
+  const goods = round2(input.lines.reduce((a, l) => a + (Number(l.amount) || 0), 0));
+  const stones = round2(input.lines.reduce((a, l) => a + (Number(l.stones) || 0), 0));
+  const adv = input.advances ?? [];
+  const sum = (rows: typeof adv) => round2(rows.reduce((a, p) => a + (Number(p.amount) || 0), 0));
+  const oldMetal = Math.max(0, sum(adv.filter((p) => p.method === "old_gold")));
+  const cashAdvance = sum(adv.filter((p) => p.method !== "old_gold"));
+  const tax = computeInvoiceTaxes({
+    subtotal: goods, stonesTotal: stones, oldGoldCredit: oldMetal,
+    vatEnabled: input.vatEnabled, vatRate: input.vatRate, sdTaxRate: input.sdTaxRate,
+  });
+  return {
+    goods, oldMetal, cashAdvance, tax,
+    grossEstimate: tax.grossTotal, netEstimate: tax.total,
+    balance: round2(Math.max(0, tax.total - cashAdvance)),
   };
 }

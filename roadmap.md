@@ -58,3 +58,9 @@
 - [x] Checkout saves a dated advance together with other payment modes and reports any payment line that fails to save.
 - [x] Restore twelve missing receipts as cash on their sale dates per the owner's instruction; Rs 43,62,500 restored with twelve audit records, verified one matching receipt per bill and unchanged balances.
 - [x] Restore bill INV-2083-84-00058's Rs 1,44,500 original cash receipt as confirmed by the owner; existing Rs 1,43,781.09 refund preserved, net Rs 718.91 matches the bill, with an audit record.
+
+## Order handling changes
+- [x] New Order no longer asks for an advance; item entry shows fewer fields (category, karigar, design notes under one button — confirmed by owner).
+- [x] Old metal as order advance: write the receipt now, or agree a value and add the receipt later.
+- [x] Order estimate deducts old metal before SD tax, like the sales bill (summary and printed estimate).
+- [x] Verified in the running app: new order form, order summary totals and both old metal options (5 tests; nothing was saved).
