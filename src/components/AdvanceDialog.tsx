@@ -247,7 +247,7 @@ export function AdvanceDialog({
                 <Button className="w-full" onClick={saveMetalLater}>Add Old Metal Value</Button>
               </div>
             ) : (
-              <OldGoldForm compact submitLabel={completing ? "Save Receipt" : "Record & Apply as Advance"}
+              <OldGoldForm compact asAdvance submitLabel={completing ? "Save Receipt" : "Record & Apply as Advance"}
                 initialCustomer={customer ?? null} onSaved={onOldMetalSaved} />
             )}
           </>

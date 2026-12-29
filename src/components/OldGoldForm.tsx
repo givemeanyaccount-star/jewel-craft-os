@@ -32,12 +32,14 @@ export interface OldGoldSaveResult { id: string; receiptNumber: string; total: n
  * photo on file, those are reused automatically instead of forcing a re-capture.
  */
 export function OldGoldForm({
-  onSaved, initialCustomer, compact = false, submitLabel = "Record Purchase & Pay Out",
+  onSaved, initialCustomer, compact = false, submitLabel = "Record Purchase & Pay Out", asAdvance = false,
 }: {
   onSaved: (result: OldGoldSaveResult) => void;
   initialCustomer?: PickedCustomer | null;
   compact?: boolean;
   submitLabel?: string;
+  /** The value is credited to an order as advance, so no money is paid out. */
+  asAdvance?: boolean;
 }) {
   const { user } = useAuth();
   const [form, setForm] = useState<any>({});
@@ -163,14 +165,14 @@ export function OldGoldForm({
         <div><Label>Fine rate</Label><UnitNumberField mode="rate" value={form.rate_per_gram ?? 0} onChange={(v) => setForm({ ...form, rate_per_gram: v })} /></div>
         <div><Label>Deduction</Label><NumberField value={form.deduction ?? 0} onChange={(v) => setForm({ ...form, deduction: v })} /></div>
         <div className="md:col-span-2 rounded bg-secondary p-3 text-center">
-          <div className="text-xs text-muted-foreground">Total payable to customer (cash out)</div>
+          <div className="text-xs text-muted-foreground">{asAdvance ? "Old metal value, counted as advance (no cash paid out)" : "Total payable to customer (cash out)"}</div>
           <div className="text-2xl font-semibold">{npr(total)}</div>
         </div>
-        <div><Label>Payment method</Label>
+        {!asAdvance && <div><Label>Payment method</Label>
           <Select value={form.payment_method} onValueChange={(v) => setForm({ ...form, payment_method: v })}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>{PAYMENT_METHODS.map((m) => <SelectItem key={m} value={m} className="capitalize">{m.replace("_", " ")}</SelectItem>)}</SelectContent>
-          </Select></div>
+          </Select></div>}
         <div className="md:col-span-2"><Label>Notes</Label><Textarea rows={2} value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
       </div>
 

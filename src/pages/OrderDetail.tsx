@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DateField } from "@/components/DateField";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
@@ -22,7 +22,8 @@ import { usePermission } from "@/hooks/usePermission";
 import { KarigarSelect, useKarigars } from "@/components/KarigarSelect";
 import { ImageCaptureButton } from "@/components/ImageCapture";
 import { uploadImage } from "@/lib/storage";
-import { printDocument } from "@/components/PrintDocument";
+import { printDocumentWhenReady } from "@/components/PrintDocument";
+import { DateText } from "@/components/DateText";
 import { OrderPrintDocument } from "@/components/orders/OrderPrintDocument";
 import { AdvanceDialog } from "@/components/AdvanceDialog";
 import { useAppSettings } from "@/hooks/useAppSettings";
@@ -67,6 +68,8 @@ export default function OrderDetail() {
   const [billsOpen, setBillsOpen] = useState(false);
   const [removingBill, setRemovingBill] = useState<string | null>(null);
   const loc = useLocation();
+  /** Offer the advance receipt only when something was actually added in the advance window. */
+  const advanceChanged = useRef(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -131,17 +134,18 @@ export default function OrderDetail() {
   const advanceDocId = `order-advance-print-${order.id}`;
 
   return (
-    <AppLayout title={`Order ${order.order_no}`} actions={
-      <div className="flex gap-2">
+    <AppLayout title={`Order ${order.order_no}`}>
+      {/* Kept on the page rather than in the top bar, so every button stays reachable on a phone. */}
+      <div className="mb-3 flex flex-wrap gap-2">
         {canManage && !["completed", "cancelled"].includes(order.status) && (
           <Button size="sm" variant="outline" onClick={() => setEditOrderOpen(true)}>
             <Pencil className="mr-1 h-4 w-4" /> Edit order
           </Button>
         )}
-        <Button size="sm" variant="outline" onClick={() => printDocument(orderDocId, `Order ${order.order_no}`, `Order-${order.order_no}`)}>
+        <Button size="sm" variant="outline" onClick={() => printDocumentWhenReady(orderDocId, `Order ${order.order_no}`, `Order-${order.order_no}`)}>
           <FileText className="mr-1 h-4 w-4" /> Order receipt
         </Button>
-        <Button size="sm" variant="outline" onClick={() => printDocument(advanceDocId, `Advance ${order.order_no}`, `Advance-${order.order_no}`)}>
+        <Button size="sm" variant="outline" onClick={() => printDocumentWhenReady(advanceDocId, `Advance ${order.order_no}`, `Advance-${order.order_no}`)}>
           <Printer className="mr-1 h-4 w-4" /> Advance receipt
         </Button>
         {canBill && billableCount > 0 && order.status !== "cancelled" && (
@@ -159,9 +163,8 @@ export default function OrderDetail() {
           <Button size="sm" variant="destructive" onClick={() => setCancelOpen(true)}><X className="mr-1 h-4 w-4" /> Cancel</Button>
         )}
       </div>
-    }>
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Card className="min-w-0 lg:col-span-2">
           <CardHeader className="flex flex-row items-center justify-between space-y-0">
             <CardTitle>Order items</CardTitle>
             <Badge variant="outline">{ORDER_STATUS_LABEL[order.status] ?? order.status}</Badge>
@@ -247,7 +250,7 @@ export default function OrderDetail() {
                           {r.invoices?.invoice_number ? ` · ${r.invoices.invoice_number}` : ""}
                         </TableCell>
                         <TableCell className="text-xs">{r.karigar_name ?? "-"}</TableCell>
-                        <TableCell className="text-right text-xs">{new Date(r.received_at).toLocaleDateString()}</TableCell>
+                        <TableCell className="text-right text-xs"><DateText value={r.received_at} /></TableCell>
                         <TableCell className="text-right text-xs">{gms(r.received_net_weight)} in</TableCell>
                         <TableCell />
                         <TableCell>
@@ -271,14 +274,14 @@ export default function OrderDetail() {
           </CardContent>
         </Card>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Card>
             <CardHeader><CardTitle>Summary</CardTitle></CardHeader>
             <CardContent className="space-y-1.5 text-sm">
               <Row label="Customer" value={order.customers?.full_name ?? "-"} />
               <Row label="Phone" value={order.customers?.phone ?? "-"} />
-              <Row label="Order date" value={order.order_date} />
-              <Row label="Promised" value={order.promised_date ?? "-"} highlight={!!overdue} />
+              <Row label="Order date" value={<DateText value={order.order_date} />} />
+              <Row label="Promised" value={<DateText value={order.promised_date} empty="-" />} highlight={!!overdue} />
               <Row label="Items estimate" value={npr(estimate)} />
               {bill.oldMetal > 0 && <Row label="Less: old metal" value={`− ${npr(bill.oldMetal)}`} />}
               <Row label={`SD tax (${settings.sd_tax_rate}%)`} value={npr(bill.tax.sdTax)} />
@@ -302,7 +305,7 @@ export default function OrderDetail() {
               {advances.length === 0 ? <p className="text-muted-foreground">No advance recorded</p> : advances.map((p) => (
                 <div key={p.id} className="flex justify-between border-b py-1 last:border-0">
                   <span className="capitalize text-muted-foreground">
-                    {p.method === "old_gold" ? "old metal" : p.method.replace("_", " ")} · {new Date(p.paid_at).toLocaleDateString()}
+                    {p.method === "old_gold" ? "old metal" : p.method.replace("_", " ")} · <DateText value={p.paid_at} />
                     {isOldMetalPending(p) && (
                       <button type="button" className="ml-1 normal-case text-amber-700 underline" onClick={() => setAdvOpen(true)}>receipt pending — add</button>
                     )}
@@ -339,8 +342,8 @@ export default function OrderDetail() {
         orderId={order.id} orderNo={order.order_no} customerId={order.customer_id}
         customer={order.customers ? { id: order.customer_id, full_name: order.customers.full_name, phone: order.customers.phone ?? null } : null}
         userId={user?.id}
-        onChanged={load}
-        onDone={() => setConfirmPrint("advance")} />
+        onChanged={() => { advanceChanged.current = true; load(); }}
+        onDone={() => { if (advanceChanged.current) setConfirmPrint("advance"); advanceChanged.current = false; }} />
       <CancelOrderDialog open={cancelOpen} onOpenChange={setCancelOpen} order={order} items={items} receipts={receipts} advanceTotal={advanceTotal}
         userId={user?.id} onDone={async () => { setCancelOpen(false); await load(); }} />
       <EditLineDialog item={editingItem} onOpenChange={(v) => !v && setEditingItem(null)} userId={user?.id}
@@ -396,8 +399,8 @@ export default function OrderDetail() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmPrint(null)}>Not now</Button>
             <Button onClick={() => {
-              if (confirmPrint === "order") printDocument(orderDocId, `Order ${order.order_no}`, `Order-${order.order_no}`);
-              else printDocument(advanceDocId, `Advance ${order.order_no}`, `Advance-${order.order_no}`);
+              if (confirmPrint === "order") printDocumentWhenReady(orderDocId, `Order ${order.order_no}`, `Order-${order.order_no}`);
+              else printDocumentWhenReady(advanceDocId, `Advance ${order.order_no}`, `Advance-${order.order_no}`);
               setConfirmPrint(null);
             }}>Print now</Button>
           </DialogFooter>
@@ -407,7 +410,7 @@ export default function OrderDetail() {
   );
 }
 
-function Row({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
+function Row({ label, value, highlight }: { label: string; value: ReactNode; highlight?: boolean }) {
   return (
     <div className="flex justify-between gap-2">
       <span className="text-muted-foreground">{label}</span>

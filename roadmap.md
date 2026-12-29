@@ -64,3 +64,10 @@
 - [x] Old metal as order advance: write the receipt now, or agree a value and add the receipt later.
 - [x] Order estimate deducts old metal before SD tax, like the sales bill (summary and printed estimate).
 - [x] Verified in the running app: new order form, order summary totals and both old metal options (5 tests; nothing was saved).
+
+## Order workflow review (desktop and phone)
+- [x] Estimate printed straight after saving waits for the shop details and tax settings (it could show a stand-in shop name and add VAT).
+- [x] Printed estimate: amount in words matches Net Estimate; rate to 2 decimals, stone weight to 3; status in plain words.
+- [x] Phone: order page no longer spills sideways, its buttons sit on the page, orders list shows one card per order, New Order totals sit above the buttons.
+- [x] Order page dates follow the AD/BS choice; advance receipt is offered only after an advance is added; old metal advance form no longer speaks of cash paid out.
+- [x] Verified with a temporary order on desktop and phone (create, cash advance, old metal value, receipt later, estimate preview); test records removed.

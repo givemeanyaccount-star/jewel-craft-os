@@ -7,7 +7,7 @@ import { computeLineTotal, computeNetWeight, round2 } from "@/lib/format";
 import { useCompanyProfile, TOLA_IN_GRAMS } from "@/components/PrintDocument";
 import logoAsset from "@/assets/logo.png";
 import { useAppSettings } from "@/hooks/useAppSettings";
-import { orderEstimateBill, isOldMetalPending } from "@/lib/orders";
+import { orderEstimateBill, isOldMetalPending, ORDER_STATUS_LABEL } from "@/lib/orders";
 
 const n2 = (v: number) => Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const n3 = (v: number) => Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -54,7 +54,10 @@ type Props = {
  */
 export function OrderPrintDocument({ mode, order, items, advances = [], cashierName, domId }: Props) {
   const profile = useCompanyProfile();
-  const { settings } = useAppSettings();
+  const { settings, loading: settingsLoading } = useAppSettings();
+  // Printing waits for the shop details, tax settings and pictures, so a quick print never uses stand-in values.
+  const [assetsReady, setAssetsReady] = useState(false);
+  const [thumbsReady, setThumbsReady] = useState(false);
   const [logo, setLogo] = useState<string>(logoAsset);
   const [qr, setQr] = useState<string | null>(null);
   const [thumbs, setThumbs] = useState<string[]>([]);
@@ -62,20 +65,26 @@ export function OrderPrintDocument({ mode, order, items, advances = [], cashierN
 
   useEffect(() => {
     (async () => {
+      if (!(profile as any)._loaded) return;
       const paths = [profile.logo_url, profile.qr_url].filter(Boolean) as string[];
-      if (!paths.length) return;
-      const map = await getSignedUrls("product-images", paths);
-      if (profile.logo_url && map[profile.logo_url]) setLogo(map[profile.logo_url]);
-      if (profile.qr_url && map[profile.qr_url]) setQr(map[profile.qr_url]);
+      try {
+        if (paths.length) {
+          const map = await getSignedUrls("product-images", paths);
+          if (profile.logo_url && map[profile.logo_url]) setLogo(map[profile.logo_url]);
+          if (profile.qr_url && map[profile.qr_url]) setQr(map[profile.qr_url]);
+        }
+      } finally { setAssetsReady(true); }
     })();
-  }, [profile.logo_url, profile.qr_url]);
+  }, [(profile as any)._loaded, profile.logo_url, profile.qr_url]);
 
   useEffect(() => {
     (async () => {
       const paths = items.flatMap((i: any) => (i.photos ?? []).slice(0, 1)).slice(0, 4);
-      if (!paths.length) return setThumbs([]);
-      const map = await getSignedUrls("product-images", paths);
-      setThumbs(paths.map((p: string) => map[p]).filter(Boolean));
+      if (!paths.length) { setThumbs([]); setThumbsReady(true); return; }
+      try {
+        const map = await getSignedUrls("product-images", paths);
+        setThumbs(paths.map((p: string) => map[p]).filter(Boolean));
+      } finally { setThumbsReady(true); }
     })();
   }, [items]);
 
@@ -117,6 +126,7 @@ export function OrderPrintDocument({ mode, order, items, advances = [], cashierN
 
   return (
     <div id={domId} style={{ display: "none" }}>
+      <span data-pd-ready={!settingsLoading && assetsReady && thumbsReady ? "1" : "0"} style={{ display: "none" }} />
       <div style={{ fontFamily: "Arial, Helvetica, sans-serif", color: "#000", border: "1.5px solid #000" }}>
 
         {/* HEADER */}
@@ -169,7 +179,7 @@ export function OrderPrintDocument({ mode, order, items, advances = [], cashierN
           <div style={{ flex: 1, padding: "5px 10px" }}>
             <div><b>Order No</b> : {order?.order_no}</div>
             <div><b>Printed</b> &nbsp;&nbsp;: {toADDateTime(new Date().toISOString())}</div>
-            <div><b>Status</b> &nbsp;&nbsp;&nbsp;: {order?.status}</div>
+            <div><b>Status</b> &nbsp;&nbsp;&nbsp;: {ORDER_STATUS_LABEL[order?.status] ?? order?.status}</div>
           </div>
         </div>
 
@@ -208,7 +218,7 @@ export function OrderPrintDocument({ mode, order, items, advances = [], cashierN
                     <td style={{ ...cell, textAlign: "center", textTransform: "capitalize" }}>{r.metal}<br />{r.purity}</td>
                     <td style={{ ...cell, textAlign: "center" }}>{m.qty}</td>
                     <td style={rr}>{n3(m.grossWt)}</td>
-                    <td style={rr}>{n2(m.stoneWt)}</td>
+                    <td style={rr}>{n3(m.stoneWt)}</td>
                     <td style={rr}>{n3(m.netWt)}</td>
                     <td style={rr}>
                       {n3(m.wastageWt)}
@@ -217,7 +227,7 @@ export function OrderPrintDocument({ mode, order, items, advances = [], cashierN
                       )}
                     </td>
                     <td style={rr}>{n3(m.totalWt)}</td>
-                    <td style={rr}>{n3(m.rate)}</td>
+                    <td style={rr}>{n2(m.rate)}</td>
                     <td style={rr}>{n2(m.metalAmt)}</td>
                     <td style={rr}>{m.stoneAmt ? n2(m.stoneAmt) : ""}</td>
                     <td style={rr}>
@@ -245,7 +255,7 @@ export function OrderPrintDocument({ mode, order, items, advances = [], cashierN
         {/* FOOTER BAND */}
         <div className="pd-keep pd-tail" style={{ display: "table", width: "100%", tableLayout: "fixed", fontSize: "10px", borderTop: mode === "advance" ? "1.5px solid #000" : undefined }}>
           <div style={{ display: "table-cell", verticalAlign: "top", padding: "6px 10px", borderRight: bd }}>
-            <div><b>In Words:</b> {amountInWords(mode === "order" ? bill.grossEstimate : advanceTotal)}</div>
+            <div><b>In Words:</b> {amountInWords(mode === "order" ? bill.netEstimate : advanceTotal)}</div>
             {thumbs.length > 0 && (
               <div style={{ display: "flex", gap: "6px", margin: "8px 0 6px" }}>
                 {thumbs.map((src, i) => (

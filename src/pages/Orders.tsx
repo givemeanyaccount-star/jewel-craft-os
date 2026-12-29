@@ -92,6 +92,37 @@ export default function Orders() {
             { label: "Expected weight", value: `${totals.weight.toFixed(3)} g`, sub: `${gramsToTola(totals.weight).toFixed(3)} tola` },
           ]} />
 
+          {/* Phone: one card per order, so the amounts and status are visible without sideways scrolling. */}
+          <div className="space-y-2 sm:hidden">
+            {filtered.length === 0 ? (
+              <div className="py-8 text-center text-sm text-muted-foreground">
+                <ClipboardList className="mx-auto mb-2 h-6 w-6" /> No orders
+              </div>
+            ) : filtered.map((o) => {
+              const overdue = o.promised_date && new Date(o.promised_date) < new Date() && !["completed", "cancelled"].includes(o.status);
+              return (
+                <button key={o.id} type="button" onClick={() => nav(`/orders/${o.id}`)}
+                  className="w-full rounded-md border p-3 text-left active:bg-accent">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium">{o.order_no}</span>
+                    <Badge variant="outline">{ORDER_STATUS_LABEL[o.status] ?? o.status}</Badge>
+                  </div>
+                  <div className="truncate text-sm">{o.customers?.full_name ?? "-"}</div>
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    Ordered <DateText value={o.order_date} />
+                    {o.promised_date && <> · <span className={overdue ? "font-medium text-destructive" : ""}>Due <DateText value={o.promised_date} /></span></>}
+                    {` · ${(o.order_items ?? []).length} item${(o.order_items ?? []).length === 1 ? "" : "s"}`}
+                  </div>
+                  <div className="mt-1.5 flex justify-between gap-2 text-sm">
+                    <span><span className="text-muted-foreground">Estimate </span>{npr(o.estimated_total)}</span>
+                    <span><span className="text-muted-foreground">Advance </span>{npr(o.advance_paid)}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="hidden sm:block">
           <Table>
             <TableHeader><TableRow>
               <TableHead>Order</TableHead>
@@ -132,6 +163,7 @@ export default function Orders() {
               })}
             </TableBody>
           </Table>
+          </div>
         </CardContent>
       </Card>
 
@@ -252,7 +284,7 @@ export function NewOrderDialog({ open, onOpenChange, onSaved, initialCustomer }:
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="sm:col-span-3"><CustomerSelector value={customer} onChange={setCustomer} /></div>
           <div><Label>Order date</Label><DateField showToggle value={orderDate} onChange={(v) => setOrderDate(v)} /></div>
-          <div><Label>Promised delivery</Label><DateField value={promised} onChange={(v) => setPromised(v)} /></div>
+          <div><Label>Promised delivery</Label><DateField showToggle value={promised} onChange={(v) => setPromised(v)} /></div>
           <p className="self-end text-xs text-muted-foreground">Advance and old metal are recorded on the next step, after the items are saved.</p>
         </div>
 
@@ -280,12 +312,12 @@ export function NewOrderDialog({ open, onOpenChange, onSaved, initialCustomer }:
 
         <div><Label>Notes</Label><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
 
-        <DialogFooter className="items-center gap-3 sm:justify-between">
+        <DialogFooter className="flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="text-sm">
             <span className="text-muted-foreground">Items {npr(bill.goods)} · SD tax {npr(bill.tax.sdTax)}{bill.tax.vat > 0 ? ` · VAT ${npr(bill.tax.vat)}` : ""} · </span>
             Estimate <strong>{npr(bill.grossEstimate)}</strong>
           </div>
-          <div className="flex gap-2">
+          <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button onClick={save} disabled={saving}>{saving ? "Saving..." : "Save & add advance"}</Button>
           </div>
