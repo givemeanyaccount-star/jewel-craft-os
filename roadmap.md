@@ -71,3 +71,10 @@
 - [x] Phone: order page no longer spills sideways, its buttons sit on the page, orders list shows one card per order, New Order totals sit above the buttons.
 - [x] Order page dates follow the AD/BS choice; advance receipt is offered only after an advance is added; old metal advance form no longer speaks of cash paid out.
 - [x] Verified with a temporary order on desktop and phone (create, cash advance, old metal value, receipt later, estimate preview); test records removed.
+
+## Order editing, deletion and wastage units
+- [x] Item and order detail edits are logged with old and new values; reason needed after metal is issued; metal/purity lock after receipt.
+- [x] Advances not on a bill can be changed or removed by manager/admin with a reason (server-checked, logged).
+- [x] Completed orders can be deleted by an admin with a reason; bills and receipts kept (server-checked in an undone trial).
+- [x] Wastage by weight accepts grams or tola on orders and new stock items.
+- [x] Verified on desktop and phone with saving held back (7 rule tests; nothing was changed in real orders).

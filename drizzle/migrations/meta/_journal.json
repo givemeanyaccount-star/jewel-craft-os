@@ -127,6 +127,13 @@
       "when": 1797507484231,
       "tag": "0017_allow_staff_removal_on_locked_records",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798613556366,
+      "tag": "0018_order_edits_and_deletion",
+      "breakpoints": true
     }
   ]
 }

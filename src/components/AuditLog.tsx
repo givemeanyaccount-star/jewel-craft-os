@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AUDIT_LABELS } from "@/lib/audit";
+import { describeChanges } from "@/lib/orderChanges";
 import { RefreshCw } from "lucide-react";
 
 interface LogRow {
@@ -38,6 +39,15 @@ const describe = (row: LogRow) => {
     case "cash_entry_recorded":
     case "cash_entry_cancelled":
       return `${d.entry_no ?? ""} · money ${d.direction === "in" ? "in" : "out"} ${d.amount ?? ""}${d.party ? ` · ${d.party}` : ""}${d.reason ? ` · ${d.reason}` : ""}`;
+    case "order_edited":
+    case "order_item_edited":
+      return `${d.order_no ?? ""}${d.item ? ` · ${d.item}` : ""} · ${describeChanges(d.changes ?? [])}${d.reason ? ` · ${d.reason}` : ""}`;
+    case "order_advance_edited":
+      return `${d.order_no ?? ""} · ${d.old?.amount} ${d.old?.method} ${d.old?.paid_on} → ${d.new?.amount} ${d.new?.method} ${d.new?.paid_on}${d.reason ? ` · ${d.reason}` : ""}`;
+    case "order_advance_removed":
+      return `${d.order_no ?? ""} · ${d.old?.amount} ${d.old?.method} ${d.old?.paid_on}${d.reason ? ` · ${d.reason}` : ""}`;
+    case "order_deleted":
+      return `${d.order_no ?? ""} · ${d.customer ?? ""} · estimate ${d.estimated_total ?? ""}${Array.isArray(d.bills) && d.bills.length ? ` · bills kept: ${d.bills.join(", ")}` : ""}${d.reason ? ` · ${d.reason}` : ""}`;
     default:
       return Object.keys(d).length ? JSON.stringify(d) : "";
   }

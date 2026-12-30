@@ -587,13 +587,15 @@ export function ItemDialog({ open, onOpenChange, editing, cats, locs, onSaved }:
           </div>
           <div className="md:col-span-2">
             <Label>Wastage</Label>
-            <div className="flex gap-1">
-              <NumberField decimals={3} className="text-right" value={form.wastage_value ?? 0} onChange={(v) => setForm({ ...form, wastage_value: v })} />
+            <div className="flex items-start gap-1">
+              {form.wastage_type === "weight"
+                ? <UnitNumberField className="flex-1" inputClassName="text-right" value={form.wastage_value ?? 0} onChange={(v) => setForm({ ...form, wastage_value: v })} />
+                : <NumberField decimals={3} className="text-right" value={form.wastage_value ?? 0} onChange={(v) => setForm({ ...form, wastage_value: v })} />}
               <Select value={form.wastage_type} onValueChange={(v) => setForm({ ...form, wastage_type: v })}>
                 <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="percentage">Percentage (%)</SelectItem>
-                  <SelectItem value="weight">Weight (g)</SelectItem>
+                  <SelectItem value="weight">Weight (g / tola)</SelectItem>
                   <SelectItem value="fixed">Fixed (रू)</SelectItem>
                 </SelectContent>
               </Select>

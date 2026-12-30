@@ -27,7 +27,10 @@ import { DateText } from "@/components/DateText";
 import { OrderPrintDocument } from "@/components/orders/OrderPrintDocument";
 import { AdvanceDialog } from "@/components/AdvanceDialog";
 import { useAppSettings } from "@/hooks/useAppSettings";
-import { orderEstimateBill, isOldMetalPending } from "@/lib/orders";
+import { orderEstimateBill, isOldMetalPending, todayISO } from "@/lib/orders";
+import {
+  advanceEditable, describeChanges, diffOrderHeader, diffOrderLine, orderHeaderEditProblem, orderLineEditProblem,
+} from "@/lib/orderChanges";
 import { fetchOrderBills, removeOrderBill, type JobBill } from "@/lib/jobBills";
 import {
   OrderLineFields, OrderLine, lineFromRow, lineNet, lineEstimate,
@@ -49,6 +52,7 @@ export default function OrderDetail() {
   const canManage = hasPermission("order_manage");
   const canBill = hasPermission("order_bill");
   const canRemoveBill = roles.includes("admin");
+  const canEditPay = roles.includes("admin") || roles.includes("manager");
 
   const [order, setOrder] = useState<any>(null);
   const [items, setItems] = useState<any[]>([]);
@@ -67,6 +71,9 @@ export default function OrderDetail() {
   const [bills, setBills] = useState<JobBill[]>([]);
   const [billsOpen, setBillsOpen] = useState(false);
   const [removingBill, setRemovingBill] = useState<string | null>(null);
+  const [changes, setChanges] = useState<any[]>([]);
+  const [payEdit, setPayEdit] = useState<{ pay: any; mode: "edit" | "remove" } | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const loc = useLocation();
   /** Offer the advance receipt only when something was actually added in the advance window. */
   const advanceChanged = useRef(false);
@@ -80,6 +87,8 @@ export default function OrderDetail() {
     ]);
     setOrder(o); setItems(its ?? []); setAdvances(pays ?? []);
     setBills(await fetchOrderBills(id));
+    const { data: ch } = await supabase.rpc("order_change_log" as any, { _order_id: id });
+    setChanges((ch ?? []) as any[]);
     const ids = (its ?? []).map((i: any) => i.id);
     if (ids.length) {
       const [{ data: lg }, { data: rc }] = await Promise.all([
@@ -161,6 +170,11 @@ export default function OrderDetail() {
         )}
         {canManage && !["completed", "cancelled"].includes(order.status) && (
           <Button size="sm" variant="destructive" onClick={() => setCancelOpen(true)}><X className="mr-1 h-4 w-4" /> Cancel</Button>
+        )}
+        {canRemoveBill && order.status === "completed" && (
+          <Button size="sm" variant="outline" className="text-destructive" onClick={() => setDeleteOpen(true)}>
+            <Trash2 className="mr-1 h-4 w-4" /> Delete order
+          </Button>
         )}
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -303,14 +317,27 @@ export default function OrderDetail() {
             </CardHeader>
             <CardContent className="space-y-1 text-sm">
               {advances.length === 0 ? <p className="text-muted-foreground">No advance recorded</p> : advances.map((p) => (
-                <div key={p.id} className="flex justify-between border-b py-1 last:border-0">
+                <div key={p.id} className="flex items-center justify-between gap-2 border-b py-1 last:border-0">
                   <span className="capitalize text-muted-foreground">
                     {p.method === "old_gold" ? "old metal" : p.method.replace("_", " ")} · <DateText value={p.paid_at} />
                     {isOldMetalPending(p) && (
                       <button type="button" className="ml-1 normal-case text-amber-700 underline" onClick={() => setAdvOpen(true)}>receipt pending — add</button>
                     )}
+                    {p.invoice_id && <span className="ml-1 text-[11px] normal-case">· used on a bill</span>}
                   </span>
-                  <span className={Number(p.amount) < 0 ? "text-destructive" : ""}>{npr(p.amount)}</span>
+                  <span className="flex shrink-0 items-center gap-0.5">
+                    <span className={Number(p.amount) < 0 ? "text-destructive" : ""}>{npr(p.amount)}</span>
+                    {canEditPay && order.status !== "cancelled" && advanceEditable(p) && (
+                      <>
+                        <Button size="icon" variant="ghost" className="h-7 w-7" aria-label="Change advance" onClick={() => setPayEdit({ pay: p, mode: "edit" })}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" aria-label="Remove advance" onClick={() => setPayEdit({ pay: p, mode: "remove" })}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </>
+                    )}
+                  </span>
                 </div>
               ))}
             </CardContent>
@@ -319,7 +346,10 @@ export default function OrderDetail() {
           <Card>
             <CardHeader><CardTitle>History</CardTitle></CardHeader>
             <CardContent className="max-h-72 space-y-2 overflow-y-auto text-xs">
-              {logs.length === 0 ? <p className="text-muted-foreground">No activity yet</p> : logs.map((l) => (
+              {logs.length + changes.length === 0 ? <p className="text-muted-foreground">No activity yet</p> : [
+                ...logs.map((l) => ({ at: l.changed_at, log: l, change: null as any })),
+                ...changes.map((c) => ({ at: c.created_at, log: null as any, change: c })),
+              ].sort((a, b) => String(b.at).localeCompare(String(a.at))).map(({ at, log: l, change: c }) => l ? (
                 <div key={l.id} className="border-b pb-1 last:border-0">
                   <div className="font-medium">{ORDER_ITEM_LABEL[l.status] ?? l.status}</div>
                   <div className="text-muted-foreground">
@@ -328,6 +358,13 @@ export default function OrderDetail() {
                     {l.net_weight != null ? ` · ${gms(l.net_weight)} net` : ""}
                   </div>
                   {l.note && <div className="text-muted-foreground">{l.note}</div>}
+                </div>
+              ) : (
+                <div key={c.id} className="border-b pb-1 last:border-0" data-testid="order-change">
+                  <div className="font-medium">{changeTitle(c)}</div>
+                  <div className="text-muted-foreground">{new Date(at).toLocaleString()} · by {c.actor_email ?? "unknown"}</div>
+                  <div className="break-words text-muted-foreground">{changeBody(c)}</div>
+                  {c.details?.reason && <div className="text-muted-foreground">Reason: {c.details.reason}</div>}
                 </div>
               ))}
             </CardContent>
@@ -352,6 +389,11 @@ export default function OrderDetail() {
         onDone={async () => { setRemoveTarget(null); await refresh(); }} />
       <EditOrderDialog open={editOrderOpen} onOpenChange={setEditOrderOpen} order={order}
         onDone={async () => { setEditOrderOpen(false); await load(); }} />
+      <AdvanceEditDialog target={payEdit} onOpenChange={(v) => !v && setPayEdit(null)}
+        onDone={async () => { setPayEdit(null); await refresh(); }} />
+      <DeleteOrderDialog open={deleteOpen} onOpenChange={setDeleteOpen} order={order} bills={bills}
+        looseAdvance={round2(advances.filter((p) => !p.invoice_id && p.method !== "old_gold").reduce((a, p) => a + Number(p.amount ?? 0), 0))}
+        onDone={() => nav("/orders")} />
 
       <OrderPrintDocument mode="order" order={order} items={items} advances={advances} cashierName={user?.email ?? ""} domId={orderDocId} />
       <OrderPrintDocument mode="advance" order={order} items={items} advances={advances} cashierName={user?.email ?? ""} domId={advanceDocId} />
@@ -822,13 +864,16 @@ function EditLineDialog({ item, onOpenChange, onDone, userId }: {
   const [line, setLine] = useState<OrderLine | null>(null);
   const [cats, setCats] = useState<any[]>([]);
   const [minQty, setMinQty] = useState(1);
+  const [receivedQty, setReceivedQty] = useState(0);
+  const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
+  const issued = !!item?.issued_at;
 
   useEffect(() => {
     if (!item) return setLine(null);
-    setLine(lineFromRow(item));
+    setLine(lineFromRow(item)); setReason(""); setReceivedQty(0);
     supabase.from("categories").select("id, name").order("name").then(({ data }) => setCats(data ?? []));
-    receivedQuantity(item.id).then((q) => setMinQty(Math.max(1, q)));
+    receivedQuantity(item.id).then((q) => { setReceivedQty(q); setMinQty(Math.max(1, q)); });
   }, [item?.id]);
 
   async function pullRate() {
@@ -841,6 +886,14 @@ function EditLineDialog({ item, onOpenChange, onDone, userId }: {
   async function save() {
     if (!line || !item) return;
     if (!line.description.trim()) return toast.error("Description required");
+    const after = {
+      ...line, description: line.description.trim(), notes: line.notes?.trim() || "",
+      quantity: Math.max(minQty, Number(line.quantity || 1)),
+      photos: [...line.photos, ...line.newFiles.map((f) => f.name)],
+    };
+    const edits = diffOrderLine(item, after);
+    const problem = orderLineEditProblem({ changes: edits, status: item.status, issued, receivedQty, reason });
+    if (problem) return toast.error(problem);
     setSaving(true);
     try {
       const net = lineNet(line);
@@ -862,14 +915,16 @@ function EditLineDialog({ item, onOpenChange, onDone, userId }: {
         karigar_id: line.karigar_id, karigar_name: line.karigar_name || null,
       }).eq("id", item.id);
       if (error) throw error;
-      await logOrderItemStatus({
+      if (karigarChanged) await logOrderItemStatus({
         order_item_id: item.id, status: item.status,
         karigar_id: line.karigar_id, karigar_name: line.karigar_name,
-        note: karigarChanged
-          ? `Item updated · karigar set to ${line.karigar_name || "unassigned"}`
-          : "Item details updated",
+        note: `Karigar set to ${line.karigar_name || "unassigned"}`,
         changed_by: userId,
       });
+      const { error: logErr } = await supabase.rpc("log_order_change" as any, {
+        _order_id: item.order_id, _order_item_id: item.id, _changes: edits, _reason: reason.trim() || null,
+      });
+      if (logErr) toast.warning("The item was saved, but the change could not be written to the change log.", { description: logErr.message });
       toast.success("Item updated");
       onDone();
     } catch (e: any) { toast.error(e.message); } finally { setSaving(false); }
@@ -882,8 +937,17 @@ function EditLineDialog({ item, onOpenChange, onDone, userId }: {
         {line && (
           <OrderLineFields line={line} patch={(p) => setLine({ ...line, ...p })}
             cats={cats} karigars={karigars} onKarigarCreated={refresh}
-            onFetchRate={pullRate} minQuantity={minQty} />
+            onFetchRate={pullRate} minQuantity={minQty} lockMetal={receivedQty > 0} />
         )}
+        {receivedQty > 0 && (
+          <p className="text-xs text-muted-foreground">Metal and purity are locked because pieces have already been received from the karigar.</p>
+        )}
+        <div>
+          <Label>Reason for change{issued ? " *" : " (optional)"}</Label>
+          <Input value={reason} onChange={(e) => setReason(e.target.value)}
+            placeholder={issued ? "Required — metal is already with the karigar" : "e.g. customer changed the design"} />
+          <p className="mt-1 text-[11px] text-muted-foreground">Every change is saved in the order history with the old and new values.</p>
+        </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={save} disabled={saving}>{saving ? "Saving..." : "Save changes"}</Button>
@@ -976,12 +1040,19 @@ function EditOrderDialog({ open, onOpenChange, order, onDone }: {
   }, [open, order]);
 
   async function save() {
+    const edits = diffOrderHeader(order, { order_date: orderDate, promised_date: promised || "", notes: notes || "" });
+    const problem = orderHeaderEditProblem({ changes: edits, order_date: orderDate, promised_date: promised || null, today: todayISO() });
+    if (problem) return toast.error(problem);
     setSaving(true);
     try {
       const { error } = await supabase.from("orders").update({
         order_date: orderDate, promised_date: promised || null, notes: notes || null,
       }).eq("id", order.id);
       if (error) throw error;
+      const { error: logErr } = await supabase.rpc("log_order_change" as any, {
+        _order_id: order.id, _order_item_id: null, _changes: edits, _reason: null,
+      });
+      if (logErr) toast.warning("The order was saved, but the change could not be written to the change log.", { description: logErr.message });
       toast.success("Order updated");
       onDone();
     } catch (e: any) { toast.error(e.message); } finally { setSaving(false); }
@@ -993,7 +1064,7 @@ function EditOrderDialog({ open, onOpenChange, order, onDone }: {
         <DialogHeader><DialogTitle>Edit order details</DialogTitle></DialogHeader>
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
-            <div><Label>Order date</Label><DateField showToggle value={orderDate} onChange={(v) => setOrderDate(v)} /></div>
+            <div><Label>Order date</Label><DateField showToggle max={todayISO()} clearable={false} value={orderDate} onChange={(v) => setOrderDate(v)} /></div>
             <div><Label>Promised delivery</Label><DateField value={promised} onChange={(v) => setPromised(v)} /></div>
           </div>
           <div><Label>Notes</Label><Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
@@ -1007,3 +1078,153 @@ function EditOrderDialog({ open, onOpenChange, order, onDone }: {
   );
 }
 
+
+const METHOD_LABEL = (m: string) => (m === "old_gold" ? "old metal" : String(m ?? "").replace("_", " "));
+
+function changeTitle(c: any): string {
+  switch (c.action) {
+    case "order_item_edited": return `Item edited${c.details?.item ? ` — ${c.details.item}` : ""}`;
+    case "order_edited": return "Order details edited";
+    case "order_advance_edited": return "Advance changed";
+    case "order_advance_removed": return "Advance removed";
+    default: return c.action;
+  }
+}
+
+function changeBody(c: any): string {
+  const d = c.details ?? {};
+  const pay = (x: any) => x ? `${npr(x.amount)} ${METHOD_LABEL(x.method)} · ${x.paid_on}${x.reference && x.reference !== "OG-PENDING" ? ` · ${x.reference}` : ""}` : "";
+  if (c.action === "order_advance_edited") return `${pay(d.old)} → ${pay(d.new)}`;
+  if (c.action === "order_advance_removed") return pay(d.old);
+  return describeChanges(d.changes ?? []);
+}
+
+/** Date in Nepal for a saved payment time. */
+const nepalDate = (iso: string) => new Date(new Date(iso).getTime() + 5.75 * 3600 * 1000).toISOString().slice(0, 10);
+
+/** Change or remove an advance that is not yet used on a bill. Saved with a reason in the change log. */
+function AdvanceEditDialog({ target, onOpenChange, onDone }: {
+  target: { pay: any; mode: "edit" | "remove" } | null; onOpenChange: (v: boolean) => void; onDone: () => void;
+}) {
+  return (
+    <Dialog open={!!target} onOpenChange={onOpenChange}>
+      <DialogContent>
+        {/* Keyed so the boxes start filled in: the amount box takes focus as the window opens. */}
+        {target && <AdvanceEditForm key={`${target.pay.id}-${target.mode}`} target={target} onOpenChange={onOpenChange} onDone={onDone} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AdvanceEditForm({ target, onOpenChange, onDone }: {
+  target: { pay: any; mode: "edit" | "remove" }; onOpenChange: (v: boolean) => void; onDone: () => void;
+}) {
+  const pay = target.pay;
+  const removing = target.mode === "remove";
+  const oldMetal = pay.method === "old_gold";
+  const [amount, setAmount] = useState(Number(pay.amount ?? 0));
+  const [method, setMethod] = useState<string>(pay.method ?? "cash");
+  const [paidOn, setPaidOn] = useState(nepalDate(pay.paid_at));
+  const [reference, setReference] = useState<string>(oldMetal ? "" : pay.reference ?? "");
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function save() {
+    if (reason.trim().length < 3) return toast.error("Enter a reason for this change");
+    if (!removing && !(amount > 0)) return toast.error("Enter an amount above zero, or use Remove");
+    setSaving(true);
+    try {
+      const { error } = removing
+        ? await supabase.rpc("remove_order_payment" as any, { _payment_id: pay.id, _reason: reason.trim() })
+        : await supabase.rpc("edit_order_payment" as any, {
+          _payment_id: pay.id, _amount: round2(amount), _method: method, _paid_on: paidOn, _reference: reference || null, _reason: reason.trim(),
+        });
+      if (error) throw error;
+      toast.success(removing ? "Advance removed" : "Advance updated");
+      onDone();
+    } catch (e: any) { toast.error(e.message); } finally { setSaving(false); }
+  }
+
+  return (
+    <>
+        <DialogHeader><DialogTitle>{removing ? "Remove this advance?" : "Change advance"}</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            {removing ? (
+              <p className="text-sm text-muted-foreground">
+                {npr(pay.amount)} · {METHOD_LABEL(pay.method)} · <DateText value={nepalDate(pay.paid_at)} /> will be taken off this order{oldMetal ? "." : " and out of the day book."}
+              </p>
+            ) : (
+              <>
+                <div><Label>{oldMetal ? "Agreed old metal value" : "Amount"}</Label><NumberField value={amount} onChange={setAmount} className="text-right" /></div>
+                {!oldMetal && (
+                  <div>
+                    <Label>Method</Label>
+                    <Select value={method} onValueChange={setMethod}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {PAYMENT_METHODS.map((m) => <SelectItem key={m} value={m} className="capitalize">{m.replace("_", " ")}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                <div><Label>Date paid</Label><DateField showToggle max={todayISO()} clearable={false} value={paidOn} onChange={setPaidOn} /></div>
+                {!oldMetal && <div><Label>Reference (optional)</Label><Input value={reference} onChange={(e) => setReference(e.target.value)} /></div>}
+              </>
+            )}
+            <div><Label>Reason *</Label><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. wrong amount entered" /></div>
+            <p className="text-[11px] text-muted-foreground">The old and new values, your name and this reason are saved in the order history.</p>
+          </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant={removing ? "destructive" : "default"} onClick={save} disabled={saving}>
+            {saving ? "Saving..." : removing ? "Remove advance" : "Save change"}
+          </Button>
+        </DialogFooter>
+    </>
+  );
+}
+
+/** Delete a completed order record. Bills and money received are kept. */
+function DeleteOrderDialog({ open, onOpenChange, order, bills, looseAdvance, onDone }: {
+  open: boolean; onOpenChange: (v: boolean) => void; order: any; bills: JobBill[]; looseAdvance: number; onDone: () => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { if (open) setReason(""); }, [open]);
+
+  async function save() {
+    if (reason.trim().length < 3) return toast.error("Enter a reason for deleting this order");
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc("delete_order_record" as any, { _order_id: order.id, _reason: reason.trim() });
+      if (error) throw error;
+      toast.success(`Order ${order.order_no} deleted`);
+      onDone();
+    } catch (e: any) { toast.error(e.message, { duration: 10000 }); } finally { setSaving(false); }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Delete order {order?.order_no}?</DialogTitle></DialogHeader>
+        <div className="space-y-3 text-sm">
+          <p className="text-muted-foreground">
+            The order, its items, karigar batches and history are removed for good.
+            {bills.length > 0 ? ` Bill${bills.length > 1 ? "s" : ""} ${bills.map((b) => b.invoice_number).join(", ")} and all money received are kept.` : " Money received is kept in the day book."}
+          </p>
+          {looseAdvance > 0 && (
+            <p className="rounded border border-amber-500/50 bg-amber-50 p-2 text-amber-900">
+              {npr(looseAdvance)} of advance on this order was never used on a bill. It stays in the day book as money received, but will no longer be linked to any order.
+            </p>
+          )}
+          <div><Label>Reason *</Label><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
+          <p className="text-[11px] text-muted-foreground">A summary of the deleted order is kept in the audit log. This cannot be undone.</p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Keep order</Button>
+          <Button variant="destructive" onClick={save} disabled={saving}>{saving ? "Deleting..." : "Delete order"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

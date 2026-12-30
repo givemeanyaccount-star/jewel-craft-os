@@ -136,7 +136,7 @@ export function OrderPhotoStrip({ paths, files, onRemovePath, onRemoveFile, size
 }
 
 /** The single line editor shared by order booking and order-line editing. */
-export function OrderLineFields({ line, patch, cats, karigars, onKarigarCreated, onFetchRate, minQuantity = 1 }: {
+export function OrderLineFields({ line, patch, cats, karigars, onKarigarCreated, onFetchRate, minQuantity = 1, lockMetal = false }: {
   line: OrderLine;
   patch: (p: Partial<OrderLine>) => void;
   cats: any[];
@@ -144,6 +144,8 @@ export function OrderLineFields({ line, patch, cats, karigars, onKarigarCreated,
   onKarigarCreated?: () => void;
   onFetchRate?: () => void;
   minQuantity?: number;
+  /** Metal and purity stay as they are once pieces have come back from the karigar. */
+  lockMetal?: boolean;
 }) {
   const net = lineNet(line);
   const est = lineEstimate(line);
@@ -155,14 +157,14 @@ export function OrderLineFields({ line, patch, cats, karigars, onKarigarCreated,
         <Label>Item *</Label>
         <Input value={line.description} onChange={(e) => patch({ description: e.target.value })} placeholder="e.g. Necklace, Ring, Bangle pair" />
       </div>
-      <div>
+      <div className={lockMetal ? "pointer-events-none opacity-60" : undefined} aria-disabled={lockMetal}>
         <Label>Metal</Label>
-        <Select value={line.metal} onValueChange={(v) => patch({ metal: v, purity: v === "silver" ? "999" : "22K" })}>
+        <Select value={line.metal} disabled={lockMetal} onValueChange={(v) => patch({ metal: v, purity: v === "silver" ? "999" : "22K" })}>
           <SelectTrigger><SelectValue /></SelectTrigger>
           <SelectContent>{METALS.map((m) => <SelectItem key={m} value={m} className="capitalize">{m}</SelectItem>)}</SelectContent>
         </Select>
       </div>
-      <div>
+      <div className={lockMetal ? "pointer-events-none opacity-60" : undefined} aria-disabled={lockMetal}>
         <Label>Purity</Label>
         <PuritySelect metal={line.metal} value={line.purity} onChange={(v) => patch({ purity: v })} allowPercent />
       </div>
@@ -195,10 +197,12 @@ export function OrderLineFields({ line, patch, cats, karigars, onKarigarCreated,
           </Select>
         </div>
       </div>
-      <div>
+      <div className={line.wastage_type === "weight" ? "sm:col-span-2" : undefined}>
         <Label>Wastage</Label>
-        <div className="flex gap-1">
-          <NumberField value={line.wastage_input} onChange={(v) => patch({ wastage_input: v })} className="text-right" />
+        <div className="flex items-start gap-1">
+          {line.wastage_type === "weight"
+            ? <UnitNumberField className="flex-1" inputClassName="text-right" value={line.wastage_input} onChange={(v) => patch({ wastage_input: v })} />
+            : <NumberField value={line.wastage_input} onChange={(v) => patch({ wastage_input: v })} className="text-right" />}
           <Select value={line.wastage_type} onValueChange={(v) => patch({ wastage_type: v })}>
             <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
             <SelectContent>

@@ -2561,6 +2561,21 @@ export type Database = {
         Args: { _invoice_id: string; _new_date: string; _reason: string }
         Returns: undefined
       }
+      delete_order_record: {
+        Args: { _order_id: string; _reason: string }
+        Returns: Json
+      }
+      edit_order_payment: {
+        Args: {
+          _amount: number
+          _method: string
+          _paid_on: string
+          _payment_id: string
+          _reason: string
+          _reference: string
+        }
+        Returns: undefined
+      }
       import_past_invoice: { Args: { _bill: Json }; Returns: string }
       log_audit_event: {
         Args: {
@@ -2571,6 +2586,15 @@ export type Database = {
         }
         Returns: string
       }
+      log_order_change: {
+        Args: {
+          _changes: Json
+          _order_id: string
+          _order_item_id: string
+          _reason: string
+        }
+        Returns: undefined
+      }
       next_category_sku: { Args: { _category_id: string }; Returns: string }
       next_document_number: {
         Args: { p_pad?: number; p_prefix: string }
@@ -2579,6 +2603,16 @@ export type Database = {
       next_fiscal_sale_number: {
         Args: { _pad?: number; _sale_date: string }
         Returns: string
+      }
+      order_change_log: {
+        Args: { _order_id: string }
+        Returns: {
+          action: string
+          actor_email: string
+          created_at: string
+          details: Json
+          id: string
+        }[]
       }
       read_fiscal_books: { Args: { _year: number }; Returns: Json }
       record_cash_book_entry: { Args: { _entry: Json }; Returns: string }
@@ -2591,6 +2625,10 @@ export type Database = {
           _reference?: string
         }
         Returns: string
+      }
+      remove_order_payment: {
+        Args: { _payment_id: string; _reason: string }
+        Returns: undefined
       }
       request_inventory_weight_adjustment: {
         Args: {
