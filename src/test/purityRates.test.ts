@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   GOLD_PURITIES, SILVER_PURITIES, PURITY_FACTORS, PURITY_LABELS,
-  purityOptions, purityLabel, derivedRate, ALL_PURITIES,
+  METALS, ITEM_METALS, defaultPurity, purityOptions, purityLabel, derivedRate, ALL_PURITIES,
 } from "@/lib/purity";
 import {
   purityFactor, computeFineWeight, computeNetWeight, computeLineTotal,
@@ -18,9 +18,16 @@ describe("purity categories", () => {
     expect(purityOptions("gold")).toEqual(["24K", "22K", "18K", "14K"]);
   });
 
-  it("silver has exactly 999/925", () => {
-    expect([...SILVER_PURITIES]).toEqual(["999", "925"]);
-    expect(purityOptions("silver")).toEqual(["999", "925"]);
+  it("silver has fine silver as its only standard choice", () => {
+    expect([...SILVER_PURITIES]).toEqual(["999"]);
+    expect(purityOptions("silver")).toEqual(["999"]);
+  });
+
+  it("offers only gold and silver, with fine silver as the silver default", () => {
+    expect([...METALS]).toEqual(["gold", "silver"]);
+    expect([...ITEM_METALS]).toEqual(["gold", "silver"]);
+    expect(defaultPurity("silver")).toBe("999");
+    expect(defaultPurity("gold")).toBe("22K");
   });
 
   it("drops removed karats and platinum entirely", () => {
@@ -30,7 +37,7 @@ describe("purity categories", () => {
   });
 
   it("falls back to the full list for unknown/absent metals", () => {
-    expect(purityOptions(null)).toEqual(["24K", "22K", "18K", "14K", "999", "925"]);
+    expect(purityOptions(null)).toEqual(["24K", "22K", "18K", "14K", "999"]);
     expect(purityOptions("diamond")).toEqual(ALL_PURITIES);
   });
 
@@ -57,6 +64,11 @@ describe("purity factors", () => {
 
   it("purityFactor agrees with the shared table", () => {
     for (const p of ALL_PURITIES) expect(purityFactor(p)).toBe(PURITY_FACTORS[p]);
+  });
+
+  it("keeps the historical 925 factor for old records", () => {
+    expect(purityFactor("925")).toBe(0.925);
+    expect(purityLabel("925")).toBe("925 (sterling)");
   });
 
   it("22K is 0.916, not 22/24", () => {

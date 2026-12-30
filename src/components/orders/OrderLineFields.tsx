@@ -13,8 +13,7 @@ import { KarigarSelect } from "@/components/KarigarSelect";
 import { PuritySelect } from "@/components/PuritySelect";
 import { ImageCaptureButton } from "@/components/ImageCapture";
 import { getSignedUrls } from "@/lib/storage";
-
-const METALS = ["gold", "silver"];
+import { METALS, defaultPurity } from "@/lib/purity";
 
 export interface OrderLine {
   key: string;
@@ -45,7 +44,7 @@ export function blankOrderLine(rateDate: string): OrderLine {
   return {
     key: crypto.randomUUID(),
     description: "", notes: "",
-    category_id: null, metal: "gold", purity: "22K", quantity: 1,
+    category_id: null, metal: "gold", purity: defaultPurity("gold"), quantity: 1,
     expected_gross_weight: 0, expected_stone_weight: 0,
     rate: 0, rate_date: rateDate,
     making_input: 0, making_type: "per_gram",
@@ -63,7 +62,7 @@ export function lineFromRow(row: any): OrderLine {
     notes: row.notes ?? "",
     category_id: row.category_id ?? null,
     metal: row.metal ?? "gold",
-    purity: row.purity ?? "22K",
+    purity: row.purity ?? defaultPurity(row.metal ?? "gold"),
     quantity: Number(row.quantity ?? 1),
     expected_gross_weight: Number(row.expected_gross_weight ?? 0),
     expected_stone_weight: Number(row.expected_stone_weight ?? 0),
@@ -159,14 +158,14 @@ export function OrderLineFields({ line, patch, cats, karigars, onKarigarCreated,
       </div>
       <div className={lockMetal ? "pointer-events-none opacity-60" : undefined} aria-disabled={lockMetal}>
         <Label>Metal</Label>
-        <Select value={line.metal} disabled={lockMetal} onValueChange={(v) => patch({ metal: v, purity: v === "silver" ? "999" : "22K" })}>
+        <Select value={line.metal} disabled={lockMetal} onValueChange={(v) => patch({ metal: v, purity: defaultPurity(v) })}>
           <SelectTrigger><SelectValue /></SelectTrigger>
           <SelectContent>{METALS.map((m) => <SelectItem key={m} value={m} className="capitalize">{m}</SelectItem>)}</SelectContent>
         </Select>
       </div>
       <div className={lockMetal ? "pointer-events-none opacity-60" : undefined} aria-disabled={lockMetal}>
         <Label>Purity</Label>
-        <PuritySelect metal={line.metal} value={line.purity} onChange={(v) => patch({ purity: v })} allowPercent />
+        <PuritySelect metal={line.metal} value={line.purity} onChange={(v) => patch({ purity: v })} allowPercent disabled={lockMetal} />
       </div>
       <div>
         <Label>Expected gross wt (g)</Label>

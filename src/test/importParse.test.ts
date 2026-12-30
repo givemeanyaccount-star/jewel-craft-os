@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseDateCell, parseStockRows, groupBillRows } from "@/lib/importParse";
+import { METALS, parseDateCell, parseStockRows, groupBillRows } from "@/lib/importParse";
 
 describe("old-software import", () => {
   it("reads AD, BS and Excel dates", () => {
@@ -22,6 +22,12 @@ describe("old-software import", () => {
     ], null);
     expect(bills).toHaveLength(1);
     expect(bills[0].total).toBe(1500);
+  });
+
+  it("allows only gold and silver for new stock imports", () => {
+    expect([...METALS]).toEqual(["gold", "silver"]);
+    const [row] = parseStockRows([{ name: "Stone", metal: "diamond", purity: "999", gross_weight: 1 }], ["999"]);
+    expect(row.errors.join()).toMatch(/unknown metal/);
   });
 
   it("flags stock rows with bad weights or purity", () => {

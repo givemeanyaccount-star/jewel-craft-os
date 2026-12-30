@@ -49,11 +49,12 @@ describe("PuritySelect", () => {
     expect(options.some((o) => o?.includes("20K") || o?.includes("9K"))).toBe(false);
   });
 
-  it("lists only the silver categories for silver", async () => {
-    await open(true, { metal: "silver", value: "999" });
+  it("lists fine silver and custom purity only for silver, even when gold custom is off", async () => {
+    await open(false, { metal: "silver", value: "999", allowPercent: true });
     const options = screen.getAllByRole("option").map((o) => o.textContent);
-    expect(options).toEqual(expect.arrayContaining(["999 (fine silver)", "925 (sterling)"]));
-    expect(options).not.toContain("22K (916)");
+    expect(options).toEqual(["999 (fine silver)", "Custom purity…"]);
+    expect(options).not.toContain("925 (sterling)");
+    expect(options).not.toContain("Purity percentage…");
   });
 
   it("offers custom purity entry when the toggle is on", async () => {

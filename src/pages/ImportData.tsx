@@ -14,6 +14,8 @@ import { DateField } from "@/components/DateField";
 import { DateText } from "@/components/DateText";
 import { Download, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
+import { PuritySelect } from "@/components/PuritySelect";
+import { ALL_PURITIES, METALS, defaultPurity } from "@/lib/purity";
 import { useAuth } from "@/hooks/useAuth";
 import { npr, round2 } from "@/lib/format";
 import {
@@ -21,7 +23,7 @@ import {
   type StockRow, type BillDraft,
 } from "@/lib/importParse";
 
-const PURITIES = ["24K", "22K", "18K", "14K", "999", "925"];
+const PURITIES = ALL_PURITIES;
 
 function downloadTemplate(name: string, cols: string[], sample: (string | number)[]) {
   const ws = XLSX.utils.aoa_to_sheet([cols, sample]);
@@ -262,7 +264,7 @@ function BillImport({ goLive }: { goLive: string | null }) {
 }
 
 type Line = BillDraft["items"][number];
-const emptyLine = (): Line => ({ description: "", metal: "gold", purity: "22K", weight: 0, rate: 0, making_charge: 0, wastage_amount: 0, stone_value: 0, quantity: 1, line_total: 0 });
+const emptyLine = (): Line => ({ description: "", metal: "gold", purity: defaultPurity("gold"), weight: 0, rate: 0, making_charge: 0, wastage_amount: 0, stone_value: 0, quantity: 1, line_total: 0 });
 
 function ManualBill({ goLive }: { goLive: string | null }) {
   const [num, setNum] = useState(""); const [date, setDate] = useState("");
@@ -305,13 +307,16 @@ function ManualBill({ goLive }: { goLive: string | null }) {
         </div>
         <div className="space-y-2">
           {calc.map((l, i) => (
-            <div key={i} className="grid grid-cols-2 gap-2 rounded border p-2 sm:grid-cols-8">
+            <div key={i} className="grid grid-cols-2 gap-2 rounded border p-2 sm:grid-cols-9">
               <div className="col-span-2"><Label className="text-xs">Item</Label><Input value={l.description} onChange={(e) => set(i, { description: e.target.value })} /></div>
-              <div><Label className="text-xs">Purity</Label>
-                <Select value={l.purity} onValueChange={(v) => set(i, { purity: v, metal: ["999", "925"].includes(v) ? "silver" : "gold" })}>
+              <div><Label className="text-xs">Metal</Label>
+                <Select value={l.metal} onValueChange={(v) => set(i, { metal: v, purity: defaultPurity(v) })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>{PURITIES.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+                  <SelectContent>{METALS.map((m) => <SelectItem key={m} value={m} className="capitalize">{m}</SelectItem>)}</SelectContent>
                 </Select></div>
+              <div><Label className="text-xs">Purity</Label>
+                <PuritySelect value={l.purity} onChange={(v) => set(i, { purity: v })} metal={l.metal} />
+              </div>
               <div><Label className="text-xs">Weight g</Label><NumberField value={l.weight} onChange={(v) => set(i, { weight: v })} /></div>
               <div><Label className="text-xs">Rate /g</Label><NumberField value={l.rate} onChange={(v) => set(i, { rate: v })} /></div>
               <div><Label className="text-xs">Making</Label><NumberField value={l.making_charge} onChange={(v) => set(i, { making_charge: v })} /></div>

@@ -11,7 +11,8 @@ const PERCENT = "__percent__";
 /**
  * Purity picker: choose from the standard list for the metal, or — when custom
  * purity is enabled in Settings — type a custom purity ("21K", "916") or a
- * purity percentage such as 91.6 which is stored as "91.6%".
+ * purity percentage such as 91.6 which is stored as "91.6%". Silver always
+ * offers custom purity directly, with 999 (fine silver) as its standard choice.
  */
 export function PuritySelect({
   value,
@@ -20,6 +21,7 @@ export function PuritySelect({
   metal,
   className,
   allowPercent = false,
+  disabled = false,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -27,8 +29,11 @@ export function PuritySelect({
   metal?: string | null;
   className?: string;
   allowPercent?: boolean;
+  disabled?: boolean;
 }) {
   const allowCustom = useAllowCustomPurity();
+  const silver = metal === "silver";
+  const customAllowed = allowCustom || silver;
   const [mode, setMode] = useState<null | "custom" | "percent">(null);
   const [draft, setDraft] = useState(value ?? "");
 
@@ -62,7 +67,7 @@ export function PuritySelect({
 
   return (
     <div className={`flex gap-1 ${className ?? ""}`}>
-      <Select value={value} onValueChange={(v) => {
+      <Select value={value} disabled={disabled} onValueChange={(v) => {
         if (v === CUSTOM) { setDraft(""); setMode("custom"); }
         else if (v === PERCENT) { setDraft(""); setMode("percent"); }
         else onChange(v);
@@ -70,11 +75,11 @@ export function PuritySelect({
         <SelectTrigger className="flex-1"><SelectValue placeholder="Purity" /></SelectTrigger>
         <SelectContent>
           {list.map((p) => <SelectItem key={p} value={p}>{purityLabel(p)}</SelectItem>)}
-          {allowCustom && <SelectItem value={CUSTOM}>Custom purity…</SelectItem>}
-          {allowCustom && allowPercent && <SelectItem value={PERCENT}>Purity percentage…</SelectItem>}
+          {customAllowed && <SelectItem value={CUSTOM}>Custom purity…</SelectItem>}
+          {customAllowed && allowPercent && !silver && <SelectItem value={PERCENT}>Purity percentage…</SelectItem>}
         </SelectContent>
       </Select>
-      {allowCustom && (
+      {customAllowed && !disabled && (
         <Button type="button" size="icon" variant="ghost" title="Enter custom purity"
           onClick={() => { setDraft(value ?? ""); setMode("custom"); }}>
           <Pencil className="h-4 w-4" />

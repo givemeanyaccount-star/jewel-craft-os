@@ -13,9 +13,7 @@ import { toast } from "sonner";
 import { Plus, TrendingUp, Download, Search, X } from "lucide-react";
 import { npr } from "@/lib/format";
 import { useAuth } from "@/hooks/useAuth";
-import { ALL_PURITIES, GOLD_PURITIES, SILVER_PURITIES, derivedRate, purityLabel } from "@/lib/purity";
-
-const METALS = ["gold", "silver"];
+import { ALL_PURITIES, GOLD_PURITIES, METALS, SILVER_PURITIES, derivedRate, purityLabel } from "@/lib/purity";
 const PURITIES = ALL_PURITIES;
 
 export default function MetalRates() {
@@ -147,7 +145,7 @@ export default function MetalRates() {
               ))}
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              Derived automatically from the fine rate (22K = 91.6%, 18K = 75%, 14K = 58.5%, 925 = 92.5%) and editable before saving.
+              Gold rates are derived automatically from the fine rate (22K = 91.6%, 18K = 75%, 14K = 58.5%) and stay editable. Silver is entered as fine silver (999).
               Source: Federation of Nepal Gold &amp; Silver Dealers Association (FENEGOSIDA).
             </p>
 

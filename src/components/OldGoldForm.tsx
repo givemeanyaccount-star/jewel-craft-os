@@ -17,8 +17,7 @@ import { toast } from "sonner";
 import { ImageCaptureButton } from "@/components/ImageCapture";
 import { CustomerSelector, PickedCustomer } from "@/components/CustomerSelector";
 import { PuritySelect } from "@/components/PuritySelect";
-
-const METALS = ["gold", "silver"];
+import { METALS, defaultPurity } from "@/lib/purity";
 
 const PAYMENT_METHODS = ["cash", "cheque", "bank_transfer", "esewa", "khalti", "fonepay", "other"];
 
@@ -51,7 +50,7 @@ export function OldGoldForm({
 
   useEffect(() => { reset(); }, []);
   function reset() {
-    setForm({ metal: "gold", purity: "22K", gross_weight: 0, stone_weight: 0, rate_per_gram: 0, deduction: 0, payment_method: "cash", notes: "" });
+    setForm({ metal: "gold", purity: defaultPurity("gold"), gross_weight: 0, stone_weight: 0, rate_per_gram: 0, deduction: 0, payment_method: "cash", notes: "" });
     setCustomer(initialCustomer ?? null);
     setIdFile(null);
   }
@@ -149,7 +148,7 @@ export function OldGoldForm({
 
 
         <div><Label>Metal</Label>
-          <Select value={form.metal} onValueChange={(v) => setForm({ ...form, metal: v })}>
+          <Select value={form.metal} onValueChange={(v) => setForm({ ...form, metal: v, purity: defaultPurity(v) })}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>{METALS.map((m) => <SelectItem key={m} value={m} className="capitalize">{m}</SelectItem>)}</SelectContent>
           </Select></div>

@@ -10,8 +10,7 @@ import { toast } from "sonner";
 import { Download } from "lucide-react";
 import { purityFactor } from "@/lib/format";
 import { useAuth } from "@/hooks/useAuth";
-
-const GOLD_PURITIES = ["24K", "22K", "18K", "14K"];
+import { GOLD_PURITIES } from "@/lib/purity";
 
 export function todayIsoDate() { return new Date().toISOString().slice(0, 10); }
 
@@ -29,13 +28,12 @@ export function DailyRateDialog({ open, onOpenChange, onSaved }: {
   const { user } = useAuth();
   const [gold, setGold] = useState<Record<string, string>>({});
   const [silverFine, setSilverFine] = useState("");
-  const [silver925, setSilver925] = useState("");
   const [saving, setSaving] = useState(false);
   const [fetching, setFetching] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setGold({}); setSilverFine(""); setSilver925("");
+    setGold({}); setSilverFine("");
   }, [open]);
 
   function setBase(v: string) {
@@ -49,8 +47,6 @@ export function DailyRateDialog({ open, onOpenChange, onSaved }: {
 
   function setFineSilver(v: string) {
     setSilverFine(v);
-    const base = Number(v) || 0;
-    setSilver925(base ? (Math.round(base * 0.925 * 100) / 100).toString() : "");
   }
 
   async function pullFenegosida() {
@@ -79,7 +75,6 @@ export function DailyRateDialog({ open, onOpenChange, onSaved }: {
       if (v > 0) rows.push({ metal: "gold", purity: p, rate_per_gram: v, effective_date: date, source: "daily-setup", created_by: user?.id });
     }
     if (Number(silverFine) > 0) rows.push({ metal: "silver", purity: "999", rate_per_gram: Number(silverFine), effective_date: date, source: "daily-setup", created_by: user?.id });
-    if (Number(silver925) > 0) rows.push({ metal: "silver", purity: "925", rate_per_gram: Number(silver925), effective_date: date, source: "daily-setup", created_by: user?.id });
     if (!rows.length) return toast.error("Enter at least the 24K gold rate");
     setSaving(true);
     const { error } = await supabase.from("metal_rates").upsert(rows, { onConflict: "metal,purity,effective_date" });
@@ -96,7 +91,7 @@ export function DailyRateDialog({ open, onOpenChange, onSaved }: {
         <DialogHeader>
           <DialogTitle>Set today's metal rates</DialogTitle>
           <DialogDescription>
-            Enter the fine gold (24K) rate per gram — 22K (916), 18K (750) and 14K (585) are derived automatically and stay editable.
+            Enter the fine gold (24K) rate per gram — 22K (916), 18K (750) and 14K (585) are derived automatically and stay editable. Silver uses fine silver (999).
           </DialogDescription>
         </DialogHeader>
 
@@ -118,15 +113,9 @@ export function DailyRateDialog({ open, onOpenChange, onSaved }: {
               </div>
             ))}
           </div>
-          <div className="grid grid-cols-2 gap-3 border-t pt-3">
-            <div>
-              <Label>Fine silver (999)</Label>
-              <UnitNumberField mode="rate" value={Number(silverFine) || 0} onChange={(v) => setFineSilver(v ? String(v) : "")} />
-            </div>
-            <div>
-              <Label>Silver 925</Label>
-              <UnitNumberField mode="rate" value={Number(silver925) || 0} onChange={(v) => setSilver925(v ? String(v) : "")} />
-            </div>
+          <div className="border-t pt-3">
+            <Label>Fine silver (999)</Label>
+            <UnitNumberField mode="rate" value={Number(silverFine) || 0} onChange={(v) => setFineSilver(v ? String(v) : "")} />
           </div>
         </div>
 

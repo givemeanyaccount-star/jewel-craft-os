@@ -14,6 +14,7 @@ import { gms } from "@/lib/format";
 import { clampCopies } from "@/lib/tagTemplate";
 import { filterTagItems, type TagFilter, type TagListItem } from "@/lib/tagFilters";
 import { cn } from "@/lib/utils";
+import { METALS } from "@/lib/purity";
 
 export default function TagPrinting() {
   const [params, setParams] = useSearchParams();
@@ -89,7 +90,7 @@ export default function TagPrinting() {
         <QRScanButton onScan={(code) => setF("q", code)} />
         <Select value={f.metal} onValueChange={(v) => setF("metal", v)}>
           <SelectTrigger className="w-[120px]"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="all">All metals</SelectItem>{["gold", "silver", "diamond", "other"].map((m) => <SelectItem key={m} value={m} className="capitalize">{m}</SelectItem>)}</SelectContent>
+          <SelectContent><SelectItem value="all">All metals</SelectItem>{METALS.map((m) => <SelectItem key={m} value={m} className="capitalize">{m}</SelectItem>)}</SelectContent>
         </Select>
         <Select value={f.status} onValueChange={(v) => setF("status", v === "in_stock" ? "" : v)}>
           <SelectTrigger className="w-[130px]"><SelectValue /></SelectTrigger>

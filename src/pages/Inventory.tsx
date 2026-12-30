@@ -31,6 +31,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { filterAndSortInventory, paginateInventory, type InventorySort } from "@/lib/inventoryList";
 import { cn } from "@/lib/utils";
+import { PuritySelect } from "@/components/PuritySelect";
+import { METALS, defaultPurity } from "@/lib/purity";
 
 interface Category { id: string; name: string; }
 interface Location_ { id: string; name: string; }
@@ -44,8 +46,6 @@ interface Item {
 }
 
 const PRINT_AFTER_KEY = "jm.tag.printAfterSave";
-const METALS = ["gold", "silver", "diamond", "other"];
-const PURITIES = ["24K", "22K", "18K", "14K", "999", "925"];
 const STATUSES = ["in_stock", "reserved", "sold", "returned", "melted", "transferred"];
 function InventoryItemActions({ item, canWrite, onEdit, onPrint, onAdjust }: {
   item: Item;
@@ -393,7 +393,7 @@ export function ItemDialog({ open, onOpenChange, editing, cats, locs, onSaved }:
     if (editing) setForm({ ...editing });
     else setForm({
       name: "", description: "", category_id: null, location_id: null,
-      metal: "gold", purity: "22K", gross_weight: 0, stone_weight: 0,
+      metal: "gold", purity: defaultPurity("gold"), gross_weight: 0, stone_weight: 0,
       making_charge: 0, making_charge_type: "per_gram",
       wastage_type: "percentage", wastage_value: 0, stone_value: 0, status: "in_stock",
     });
@@ -507,17 +507,14 @@ export function ItemDialog({ open, onOpenChange, editing, cats, locs, onSaved }:
           </div>
           <div>
             <Label>Metal</Label>
-            <Select disabled={!!editing} value={form.metal} onValueChange={(v) => setForm({ ...form, metal: v })}>
+            <Select disabled={!!editing} value={form.metal} onValueChange={(v) => setForm({ ...form, metal: v, purity: defaultPurity(v) })}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{METALS.map((m) => <SelectItem key={m} value={m} className="capitalize">{m}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div>
             <Label>Purity</Label>
-            <Select disabled={!!editing} value={form.purity} onValueChange={(v) => setForm({ ...form, purity: v })}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{PURITIES.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
-            </Select>
+            <PuritySelect disabled={!!editing} value={form.purity ?? ""} onChange={(v) => setForm({ ...form, purity: v })} metal={form.metal} />
           </div>
           <div>
             <Label>Gross weight</Label>

@@ -115,7 +115,7 @@ function TaxationCard() {
           <div>
             <Label htmlFor="custom-purity-toggle" className="text-sm font-medium">Allow custom purity</Label>
             <p className="text-xs text-muted-foreground">
-              Standard purities are gold 24K / 22K (916) / 18K (750) / 14K (585) and silver 999 / 925. When enabled, staff can also enter a custom purity or percentage.
+              Gold purities are 24K / 22K (916) / 18K (750) / 14K (585). Silver uses 999 (fine silver) and always offers custom purity in its dropdown. When enabled, staff can also enter a custom gold purity or percentage.
             </p>
           </div>
           <Switch

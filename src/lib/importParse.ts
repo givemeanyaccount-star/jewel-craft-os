@@ -2,8 +2,9 @@
 // Kept free of database calls so they can be unit-tested.
 import { bsToAD } from "@/lib/nepaliDate";
 import { computeNetWeight, computeFineWeight, round2 } from "@/lib/format";
+import { METALS } from "@/lib/purity";
 
-export const METALS = ["gold", "silver", "diamond", "other"] as const;
+export { METALS };
 export const PAY_METHODS = ["cash", "cheque", "bank_transfer", "esewa", "khalti", "fonepay", "credit", "other"];
 
 const n = (v: unknown) => {

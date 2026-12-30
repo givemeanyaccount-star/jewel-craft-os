@@ -25,11 +25,10 @@ import { openPrintPreview } from "@/components/PrintPreview";
 
 import { ImageCaptureButton } from "@/components/ImageCapture";
 import { PuritySelect } from "@/components/PuritySelect";
+import { METALS, defaultPurity } from "@/lib/purity";
 import logoUrl from "@/assets/logo.png";
 
-const METALS = ["gold", "silver", "diamond", "other"];
-const METAL_LABEL: Record<string, string> = { gold: "Gold", silver: "Silver", diamond: "Stones", other: "Other" };
-const PURITIES = ["24K", "22K", "20K", "18K", "999", "925"];
+const METAL_LABEL: Record<string, string> = { gold: "Gold", silver: "Silver" };
 const PAYMENT_METHODS = ["cash", "cheque", "bank_transfer", "esewa", "khalti", "fonepay", "other"];
 
 export default function Purchases() {
@@ -50,7 +49,7 @@ export default function Purchases() {
 }
 
 function blankItem() {
-  return { item_name: "", metal: "gold", purity: "22K", gross_weight: 0, stone_weight: 0, rate_per_gram: 0, making_charge: 0, quantity: 1 };
+  return { item_name: "", metal: "gold", purity: defaultPurity("gold"), gross_weight: 0, stone_weight: 0, rate_per_gram: 0, making_charge: 0, quantity: 1 };
 }
 
 function StockPurchasesTab() {
@@ -209,17 +208,14 @@ function NewPurchaseDialog({ open, onOpenChange, onSaved }: any) {
               <div className="col-span-2"><Label className="text-xs">Item name</Label><Input value={it.item_name} onChange={(e) => updateItem(i, { item_name: e.target.value })} /></div>
               <div>
                 <Label className="text-xs">Metal</Label>
-                <Select value={it.metal} onValueChange={(v) => updateItem(i, { metal: v })}>
+                <Select value={it.metal} onValueChange={(v) => updateItem(i, { metal: v, purity: defaultPurity(v) })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{METALS.map((m) => <SelectItem key={m} value={m}>{METAL_LABEL[m]}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
               <div>
                 <Label className="text-xs">Purity</Label>
-                <Select value={it.purity} onValueChange={(v) => updateItem(i, { purity: v })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>{PURITIES.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
-                </Select>
+                <PuritySelect value={it.purity} onChange={(v) => updateItem(i, { purity: v })} metal={it.metal} allowPercent />
               </div>
               <div><Label className="text-xs">Gross (g)</Label><NumberField decimals={3} value={it.gross_weight} onChange={(v) => updateItem(i, { gross_weight: v })} /></div>
               <div><Label className="text-xs">Stone (g)</Label><NumberField decimals={3} value={it.stone_weight} onChange={(v) => updateItem(i, { stone_weight: v })} /></div>
@@ -440,7 +436,7 @@ function EditOldGoldDialog({ purchase, onOpenChange, onSaved }: { purchase: any;
           </div>
 
           <div><Label>Metal</Label>
-            <Select value={form.metal} onValueChange={(v) => setForm({ ...form, metal: v })}>
+            <Select value={form.metal} onValueChange={(v) => setForm({ ...form, metal: v, purity: defaultPurity(v) })}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{METALS.map((m) => <SelectItem key={m} value={m} className="capitalize">{m}</SelectItem>)}</SelectContent>
             </Select></div>

@@ -23,9 +23,8 @@ import { toast } from "sonner";
 import { ImageCaptureButton } from "@/components/ImageCapture";
 import { KarigarSelect, useKarigars } from "@/components/KarigarSelect";
 import { CustomerSelector, PickedCustomer } from "@/components/CustomerSelector";
-
-const METALS = ["gold", "silver"];
-const PURITIES = ["24K", "22K", "18K", "14K", "999", "925"];
+import { PuritySelect } from "@/components/PuritySelect";
+import { METALS, defaultPurity } from "@/lib/purity";
 const STATUS_FLOW = ["received", "in_progress", "quality_check", "ready", "delivered"];
 export const STATUS_LABEL: Record<string, string> = {
   received: "Received", in_progress: "In Progress", quality_check: "Quality Check", ready: "Ready", delivered: "Delivered",
@@ -44,7 +43,7 @@ function overallStatus(items: any[]) {
 function blankItem() {
   return {
     key: crypto.randomUUID(), item_description: "", issue_description: "",
-    metal: "gold", purity: "22K", gross_weight_in: 0, stone_weight_in: 0,
+    metal: "gold", purity: defaultPurity("gold"), gross_weight_in: 0, stone_weight_in: 0,
     karigar_id: null as string | null, karigar_name: "", estimated_cost: 0, photoFiles: [] as File[],
   };
 }
@@ -234,17 +233,14 @@ function NewRepairDialog({ open, onOpenChange, onSaved }: any) {
                   <div className="md:col-span-2"><Label className="text-xs">Issue *</Label><Textarea rows={2} value={it.issue_description} onChange={(e) => updateItem(it.key, { issue_description: e.target.value })} placeholder="e.g. Clasp broken" /></div>
                   <div>
                     <Label className="text-xs">Metal</Label>
-                    <Select value={it.metal} onValueChange={(v) => updateItem(it.key, { metal: v })}>
+                    <Select value={it.metal} onValueChange={(v) => updateItem(it.key, { metal: v, purity: defaultPurity(v) })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>{METALS.map((m) => <SelectItem key={m} value={m} className="capitalize">{m}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
                   <div>
                     <Label className="text-xs">Purity</Label>
-                    <Select value={it.purity} onValueChange={(v) => updateItem(it.key, { purity: v })}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>{PURITIES.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
-                    </Select>
+                    <PuritySelect value={it.purity} onChange={(v) => updateItem(it.key, { purity: v })} metal={it.metal} allowPercent />
                   </div>
                   <div><Label className="text-xs">Gross wt in</Label><UnitNumberField value={it.gross_weight_in} onChange={(v) => updateItem(it.key, { gross_weight_in: v })} /></div>
                   <div><Label className="text-xs">Stone wt in</Label><UnitNumberField value={it.stone_weight_in} onChange={(v) => updateItem(it.key, { stone_weight_in: v })} /></div>

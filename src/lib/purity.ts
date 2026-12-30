@@ -4,15 +4,15 @@ import { supabase } from "@/integrations/supabase/client";
 /**
  * Single source of truth for the metals and purities the shop trades in.
  * Gold: 24K (fine), 22K (916), 18K (750), 14K (585).
- * Silver: 999 (fine), 925 (sterling).
+ * Silver: 999 (fine); custom purity is available in the picker.
  */
 
 export const METALS = ["gold", "silver"] as const;
-/** Metals allowed on inventory items (non-metal stock still needs diamond/other). */
-export const ITEM_METALS = ["gold", "silver", "diamond", "other"] as const;
+/** Metals allowed on new inventory items and other new-entry forms. */
+export const ITEM_METALS = METALS;
 
 export const GOLD_PURITIES = ["24K", "22K", "18K", "14K"] as const;
-export const SILVER_PURITIES = ["999", "925"] as const;
+export const SILVER_PURITIES = ["999"] as const;
 
 /** Exact purity factors (not raw karat/24). */
 export const PURITY_FACTORS: Record<string, number> = {
@@ -39,6 +39,10 @@ export function purityOptions(metal?: string | null): string[] {
   if (metal === "silver") return [...SILVER_PURITIES];
   if (metal === "gold") return [...GOLD_PURITIES];
   return ALL_PURITIES;
+}
+
+export function defaultPurity(metal?: string | null): string {
+  return metal === "silver" ? "999" : "22K";
 }
 
 export function purityLabel(p: string) {

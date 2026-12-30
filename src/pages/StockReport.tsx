@@ -13,6 +13,7 @@ import { usePermission } from "@/hooks/usePermission";
 import { WeightAdjustmentDialog } from "@/components/inventory/WeightAdjustmentDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { filterStock, loadAllStock, stockBalances, stockTotals, stockWeight, type StockItem } from "@/lib/stockReport";
+import { ALL_PURITIES, METALS, purityOptions } from "@/lib/purity";
 
 type Option = { id: string; name: string };
 const initialFilters = { category: "all", location: "all", metal: "all", purity: "all", status: "live", search: "" };
@@ -47,8 +48,8 @@ export default function StockReport() {
   const balances = useMemo(() => stockBalances(filtered, view === "purity").sort((a, b) =>
     categoryName(a.categoryId).localeCompare(categoryName(b.categoryId)) || a.metal.localeCompare(b.metal) || a.purity.localeCompare(b.purity)
   ), [filtered, view, categories]);
-  const metals = [...new Set(items.map(i => i.metal))].sort();
-  const purities = [...new Set(items.filter(i => filters.metal === "all" || i.metal === filters.metal).map(i => i.purity))].sort();
+  const metals = [...METALS];
+  const purities = filters.metal === "all" ? [...ALL_PURITIES] : purityOptions(filters.metal);
   const weight = (value: number) => stockWeight(value, unit);
   const update = (key: keyof typeof filters, value: string) => setFilters(current => ({ ...current, [key]: value }));
 
