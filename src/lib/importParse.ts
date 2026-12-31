@@ -3,6 +3,7 @@
 import { bsToAD } from "@/lib/nepaliDate";
 import { computeNetWeight, computeFineWeight, round2 } from "@/lib/format";
 import { METALS } from "@/lib/purity";
+import { makingStoredValue } from "@/lib/makingCharges";
 
 export { METALS };
 export const PAY_METHODS = ["cash", "cheque", "bank_transfer", "esewa", "khalti", "fonepay", "credit", "other"];
@@ -84,13 +85,14 @@ export function parseStockRows(rows: Record<string, unknown>[], validPurities: s
     if (code) { if (seen.has(code)) errors.push("duplicate old code"); seen.add(code); }
     const net = computeNetWeight(gross || 0, stone || 0);
     const mt = s(r.making_type).toLowerCase();
+    const perTolaMaking = /^(per[_\s-]?tola|\/tola)$/.test(mt);
     const wt = s(r.wastage_type).toLowerCase();
     return {
       row: i + 2, errors,
       name: s(r.name), category: s(r.category), metal, purity,
-      gross_weight: gross || 0, stone_weight: stone || 0, net_weight: net, fine_weight: computeFineWeight(net, purity),
-      making_charge: n(r.making_charge) || 0,
-      making_charge_type: mt.startsWith("fix") ? "fixed" : mt.startsWith("per") || !mt ? "per_gram" : mt,
+      gross_weight: gross || 0, stone_weight: stone || 0, net_weight: net, fine_weight: computeFineWeight(net, purity, metal),
+      making_charge: perTolaMaking ? makingStoredValue(n(r.making_charge) || 0, "per_gram", "silver") : n(r.making_charge) || 0,
+      making_charge_type: mt.startsWith("fix") ? "fixed" : perTolaMaking || mt.startsWith("per") || !mt ? "per_gram" : mt,
       wastage_value: n(r.wastage_value) || 0,
       wastage_type: wt.startsWith("w") || wt === "g" ? "weight" : wt.startsWith("f") ? "fixed" : "percentage",
       stone_value: n(r.stone_value) || 0, location: s(r.location),

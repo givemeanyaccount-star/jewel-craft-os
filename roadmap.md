@@ -1,3 +1,8 @@
+# Fine-silver net weight
+- [x] Preserve entered net weight as fine weight for silver 999 across intake, orders, imports and adjustments; keep other purities and rates unchanged.
+- [x] Match server adjustment validation and risk guidance; undone server trial passed. No silver stock/old-metal records need correction; two historical silver bill lines use 925 and remain unchanged.
+- [x] Weight regression tests and desktop/phone inventory, old-metal, order issue, receipt-later and printed-estimate checks passed (order sample browser-only; nothing posted).
+
 # User deletion
 - [x] Restore user deletion confirmation and clear failure messages; verified cancellation, server refusal, simulated success and phone layout with all delete requests intercepted. Karigar history constraints now preserve transactions on account removal; 241 tests passed.
 
@@ -78,3 +83,8 @@
 - [x] Completed orders can be deleted by an admin with a reason; bills and receipts kept (server-checked in an undone trial).
 - [x] Wastage by weight accepts grams or tola on orders and new stock items.
 - [x] Verified on desktop and phone with saving held back (7 rule tests; nothing was changed in real orders).
+
+## Silver making charges
+- [x] Offer only Per tola and Fixed making charges for silver across inventory, sales, orders, quotations, purchases and production issue; keep legacy percentage amounts until explicitly changed.
+- [x] Convert per-tola entry into existing two-decimal per-gram records; purchases store the calculated per-piece making amount. Gold and historical records unchanged.
+- [x] Conversion/selection regression tests and desktop/phone inventory, sale editor, order, quotation and purchase entry checks passed. All 266 tests pass; build OK. No business records saved.

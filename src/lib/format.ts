@@ -520,7 +520,9 @@ export function purityFactor(purity: string): number {
   return 1;
 }
 
-export function computeFineWeight(netWeight: number, purity: string) {
+/** Fine-silver net weight is already on the shop's fine basis, not reduced again. */
+export function computeFineWeight(netWeight: number, purity: string, metal?: string | null) {
+  if (metal === "silver" && purity.trim() === "999") return round3(netWeight);
   return round3(netWeight * purityFactor(purity));
 }
 

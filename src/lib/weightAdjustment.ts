@@ -11,11 +11,11 @@ export const ADJUSTMENT_REASONS = [
 export type AdjustmentStatus = "pending" | "approved" | "rejected";
 
 export function adjustmentPreview(
-  current: { gross_weight: number; stone_weight: number; net_weight: number; fine_weight: number },
+  current: { gross_weight: number; stone_weight: number; net_weight: number; fine_weight: number; metal?: string },
   gross: number, stone: number, purity: string,
 ) {
   const net = computeNetWeight(gross, stone);
-  const fine = computeFineWeight(net, purity);
+  const fine = computeFineWeight(net, purity, current.metal);
   const valid = gross > 0 && stone >= 0 && stone <= gross;
   const changed = Math.round(gross * 1000) !== Math.round(Number(current.gross_weight) * 1000)
     || Math.round(stone * 1000) !== Math.round(Number(current.stone_weight) * 1000);

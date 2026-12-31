@@ -519,7 +519,7 @@ function IssueDialog({ item, onOpenChange, onDone, userId }: {
             <div><Label>Stone wt</Label><UnitNumberField value={stone} onChange={setStone} /></div>
           </div>
           <p className="text-xs text-muted-foreground">
-            Net issued: <strong>{gmsWithTola(net)}</strong> · fine {computeFineWeight(net, item?.purity ?? "").toFixed(3)} g
+            Net issued: <strong>{gmsWithTola(net)}</strong> · fine {computeFineWeight(net, item?.purity ?? "", item?.metal).toFixed(3)} g
           </p>
           <div><Label>Note</Label><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></div>
         </div>
@@ -672,7 +672,7 @@ function ToStockDialog({ target, onOpenChange, onDone, userId }: {
         category_id: categoryId, location_id: locationId,
         metal: item.metal, purity: item.purity,
         gross_weight: gross, stone_weight: stone, net_weight: net,
-        fine_weight: computeFineWeight(net, item.purity ?? ""),
+        fine_weight: computeFineWeight(net, item.purity ?? "", item.metal),
         making_charge: Number(item.making_input ?? 0), making_charge_type: item.making_type ?? "per_gram",
         wastage_type: item.wastage_type ?? "percentage", wastage_value: Number(item.wastage_input ?? 0),
         stone_value: Number(item.stone_value ?? 0),

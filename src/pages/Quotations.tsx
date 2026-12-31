@@ -454,7 +454,7 @@ function QuotationBuilder({ open, onOpenChange, userId, editing, onSaved }: {
                               <Detail label="Net wt" value={gmsWithTola(d.netWt)} />
                               <LineChargeFields
                                 wastageInput={Number(r.wastage_input ?? 0)} wastageType={r.wastage_type ?? "percentage"}
-                                makingInput={Number(r.making_input ?? 0)} makingType={r.making_type ?? "per_gram"}
+                                makingInput={Number(r.making_input ?? 0)} makingType={r.making_type ?? "per_gram"} metal={r.metal}
                                 onChange={(patch) => updateRow(i, patch as Partial<CartRow>)} />
                               <Detail label="Wastage wt" value={`${d.wastageWt.toFixed(3)} g`} />
                               <Detail label="Total wt" value={gmsWithTola(d.totalWt)} />

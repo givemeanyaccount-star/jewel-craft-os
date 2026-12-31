@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { NumberField } from "@/components/ui/number-field";
+import { MakingChargeFields } from "@/components/MakingChargeFields";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { UnitNumberField, useWeightUnit } from "@/components/ui/unit-number-field";
@@ -143,22 +144,8 @@ export function SaleItemEditor({ open, row, onOpenChange, onSave }: SaleItemEdit
 
             <div className="space-y-2">
               <Label>Making charge</Label>
-              <div className="grid grid-cols-[minmax(0,1fr)_112px] gap-2">
-                <NumberField
-                  aria-label="Making charge value"
-                  className="h-11 text-right text-base"
-                  value={draft.making_input}
-                  onChange={(making_input) => patch({ making_input })}
-                />
-                <Select value={draft.making_type} onValueChange={(making_type) => patch({ making_type: making_type as CartRow["making_type"] })}>
-                  <SelectTrigger aria-label="Making charge basis" className="h-11"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="per_gram">Per gram</SelectItem>
-                    <SelectItem value="fixed">Fixed</SelectItem>
-                    <SelectItem value="percentage">Percent</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+              <MakingChargeFields large metal={draft.metal} value={draft.making_input} basis={draft.making_type}
+                onChange={(value, basis) => patch({ making_input: value, making_type: basis as CartRow["making_type"] })} />
             </div>
 
             <div className="space-y-2">

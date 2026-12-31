@@ -134,6 +134,13 @@
       "when": 1798613556366,
       "tag": "0018_order_edits_and_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798703334513,
+      "tag": "0019_preserve_fine_silver_adjustment_weight",
+      "breakpoints": true
     }
   ]
 }

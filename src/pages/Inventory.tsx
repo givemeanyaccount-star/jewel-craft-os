@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NumberField } from "@/components/ui/number-field";
+import { MakingChargeFields } from "@/components/MakingChargeFields";
 import { UnitNumberField } from "@/components/ui/unit-number-field";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -417,7 +418,7 @@ export function ItemDialog({ open, onOpenChange, editing, cats, locs, onSaved }:
 
   const [printAfter, setPrintAfter] = useState(() => localStorage.getItem(PRINT_AFTER_KEY) === "1");
   const netWeight = computeNetWeight(Number(form.gross_weight || 0), Number(form.stone_weight || 0));
-  const fineWeight = computeFineWeight(netWeight, form.purity || "");
+  const fineWeight = computeFineWeight(netWeight, form.purity || "", form.metal);
 
   async function save() {
     if (!form.name?.trim()) return toast.error("Name is required");
@@ -570,17 +571,8 @@ export function ItemDialog({ open, onOpenChange, editing, cats, locs, onSaved }:
           {/* Value first, then how it is charged — the same order as the sale and quote lines. */}
           <div className="md:col-span-2">
             <Label>Making charge</Label>
-            <div className="flex gap-1">
-              <NumberField className="text-right" value={form.making_charge ?? 0} onChange={(v) => setForm({ ...form, making_charge: v })} />
-              <Select value={form.making_charge_type} onValueChange={(v) => setForm({ ...form, making_charge_type: v })}>
-                <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="per_gram">Per gram</SelectItem>
-                  <SelectItem value="percentage">Percentage</SelectItem>
-                  <SelectItem value="fixed">Fixed</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            <MakingChargeFields metal={form.metal} value={form.making_charge ?? 0} basis={form.making_charge_type}
+              onChange={(value, basis) => setForm({ ...form, making_charge: value, making_charge_type: basis })} />
           </div>
           <div className="md:col-span-2">
             <Label>Wastage</Label>

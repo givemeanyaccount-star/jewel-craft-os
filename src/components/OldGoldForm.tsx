@@ -65,7 +65,7 @@ export function OldGoldForm({
   const hasIdOnFile = !!(customerRecord?.id_doc_type && customerRecord?.id_doc_number && customerRecord?.id_doc_image_url);
 
   const net = computeNetWeight(Number(form.gross_weight || 0), Number(form.stone_weight || 0));
-  const fine = computeFineWeight(net, form.purity || "");
+  const fine = computeFineWeight(net, form.purity || "", form.metal);
   const total = round2(Math.max(0, fine * Number(form.rate_per_gram || 0) - Number(form.deduction || 0)));
 
   function attemptSave() {

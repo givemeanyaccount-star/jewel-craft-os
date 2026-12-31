@@ -148,8 +148,22 @@ describe("fine weight and rounding", () => {
     expect(computeFineWeight(net, "22K")).toBe(10.763); // 10.763
     expect(computeFineWeight(net, "18K")).toBe(8.813);  // 8.8125 -> 8.813 (half-up)
     expect(computeFineWeight(net, "14K")).toBe(6.874);  // 6.87375
-    expect(computeFineWeight(net, "999")).toBe(11.738);
+    expect(computeFineWeight(net, "999", "silver")).toBe(11.75);
     expect(computeFineWeight(net, "925")).toBe(10.869); // 10.86875 -> 10.869
+  });
+
+  it("preserves net weight for fine silver, including stones and decimal rounding", () => {
+    expect(computeFineWeight(100, "999", "silver")).toBe(100);
+    expect(computeFineWeight(12.3456, " 999 ", "silver")).toBe(12.346);
+    expect(computeFineWeight(computeNetWeight(102.5, 2.5), "999", "silver")).toBe(100);
+    expect(computeFineWeight(0, "999", "silver")).toBe(0);
+  });
+
+  it("keeps custom silver and gold conversions unchanged", () => {
+    expect(computeFineWeight(100, "925", "silver")).toBe(92.5);
+    expect(computeFineWeight(100, "95%", "silver")).toBe(95);
+    expect(computeFineWeight(100, "999", "gold")).toBe(99.9);
+    expect(computeFineWeight(100, "22K", "gold")).toBe(91.6);
   });
 
   it("rounds money to 2 and weights to 3 decimals, half-up and float-safe", () => {

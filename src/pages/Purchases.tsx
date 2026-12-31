@@ -8,6 +8,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NumberField } from "@/components/ui/number-field";
+import { MakingChargeFields } from "@/components/MakingChargeFields";
+import { purchaseMakingAmount } from "@/lib/makingCharges";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -49,7 +51,7 @@ export default function Purchases() {
 }
 
 function blankItem() {
-  return { item_name: "", metal: "gold", purity: defaultPurity("gold"), gross_weight: 0, stone_weight: 0, rate_per_gram: 0, making_charge: 0, quantity: 1 };
+  return { item_name: "", metal: "gold", purity: defaultPurity("gold"), gross_weight: 0, stone_weight: 0, rate_per_gram: 0, making_charge: 0, making_basis: "fixed", quantity: 1 };
 }
 
 function StockPurchasesTab() {
@@ -121,7 +123,7 @@ function NewPurchaseDialog({ open, onOpenChange, onSaved }: any) {
   }
   function itemTotal(it: any) {
     const net = computeNetWeight(Number(it.gross_weight) || 0, Number(it.stone_weight) || 0);
-    return (net * (Number(it.rate_per_gram) || 0) + (Number(it.making_charge) || 0)) * (Number(it.quantity) || 1);
+    return (net * (Number(it.rate_per_gram) || 0) + purchaseMakingAmount(Number(it.making_charge) || 0, it.making_basis, net)) * (Number(it.quantity) || 1);
   }
   const grandTotal = round2(items.reduce((sum, it) => sum + itemTotal(it), 0));
   const paying = round2(Math.min(grandTotal, Math.max(0, paidNow ?? grandTotal)));
@@ -156,7 +158,7 @@ function NewPurchaseDialog({ open, onOpenChange, onSaved }: any) {
           stone_weight: Number(it.stone_weight) || 0,
           net_weight: net,
           rate_per_gram: Number(it.rate_per_gram) || 0,
-          making_charge: Number(it.making_charge) || 0,
+          making_charge: purchaseMakingAmount(Number(it.making_charge) || 0, it.making_basis, net),
           quantity: Number(it.quantity) || 1,
           total_cost: itemTotal(it),
         };
@@ -208,7 +210,10 @@ function NewPurchaseDialog({ open, onOpenChange, onSaved }: any) {
               <div className="col-span-2"><Label className="text-xs">Item name</Label><Input value={it.item_name} onChange={(e) => updateItem(i, { item_name: e.target.value })} /></div>
               <div>
                 <Label className="text-xs">Metal</Label>
-                <Select value={it.metal} onValueChange={(v) => updateItem(i, { metal: v, purity: defaultPurity(v) })}>
+                <Select value={it.metal} onValueChange={(v) => updateItem(i, {
+                  metal: v, purity: defaultPurity(v),
+                  ...(v !== "silver" ? { making_charge: purchaseMakingAmount(Number(it.making_charge) || 0, it.making_basis, computeNetWeight(Number(it.gross_weight) || 0, Number(it.stone_weight) || 0)), making_basis: "fixed" } : {}),
+                })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{METALS.map((m) => <SelectItem key={m} value={m}>{METAL_LABEL[m]}</SelectItem>)}</SelectContent>
                 </Select>
@@ -220,7 +225,11 @@ function NewPurchaseDialog({ open, onOpenChange, onSaved }: any) {
               <div><Label className="text-xs">Gross (g)</Label><NumberField decimals={3} value={it.gross_weight} onChange={(v) => updateItem(i, { gross_weight: v })} /></div>
               <div><Label className="text-xs">Stone (g)</Label><NumberField decimals={3} value={it.stone_weight} onChange={(v) => updateItem(i, { stone_weight: v })} /></div>
               <div><Label className="text-xs">Rate/g</Label><NumberField value={it.rate_per_gram} onChange={(v) => updateItem(i, { rate_per_gram: v })} /></div>
-              <div className="col-span-2"><Label className="text-xs">Making / lump-sum cost (NPR)</Label><NumberField value={it.making_charge} onChange={(v) => updateItem(i, { making_charge: v })} /></div>
+              <div className="col-span-2"><Label className="text-xs">Making / lump-sum cost (NPR)</Label>
+                {it.metal === "silver" ? <MakingChargeFields metal="silver" value={Number(it.making_charge) || 0} basis={it.making_basis ?? "fixed"}
+                  onChange={(value, basis) => updateItem(i, { making_charge: value, making_basis: basis })} />
+                  : <NumberField value={it.making_charge} onChange={(v) => updateItem(i, { making_charge: v })} />}
+              </div>
               <div><Label className="text-xs">Qty</Label><NumberField decimals={0} value={it.quantity} onChange={(v) => updateItem(i, { quantity: v })} /></div>
               <div className="col-span-2 flex items-end justify-between">
                 <div><span className="text-xs text-muted-foreground block">Net wt</span>{gms(computeNetWeight(Number(it.gross_weight) || 0, Number(it.stone_weight) || 0))}</div>
@@ -374,7 +383,7 @@ function EditOldGoldDialog({ purchase, onOpenChange, onSaved }: { purchase: any;
   if (!purchase) return null;
 
   const net = computeNetWeight(Number(form.gross_weight || 0), Number(form.stone_weight || 0));
-  const fine = computeFineWeight(net, form.purity || "");
+  const fine = computeFineWeight(net, form.purity || "", form.metal);
   const total = round2(Math.max(0, fine * Number(form.rate_per_gram || 0) - Number(form.deduction || 0)));
 
   async function save() {

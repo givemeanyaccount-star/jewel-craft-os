@@ -8,6 +8,12 @@ describe("weight adjustment", () => {
     expect(p.net).toBe(8.5); expect(p.fine).toBe(7.786); expect(p.netDelta).toBe(-0.5); expect(p.changed).toBe(true);
   });
   it("rejects stone heavier than gross", () => expect(adjustmentPreview(cur, 1, 2, "22K").valid).toBe(false));
+  it("keeps fine-silver adjustment fine weight equal to its new net weight", () => {
+    const p = adjustmentPreview({ ...cur, metal: "silver", fine_weight: 9 }, 10.5, 1, "999");
+    expect(p.net).toBe(9.5);
+    expect(p.fine).toBe(9.5);
+    expect(p.fineDelta).toBe(0.5);
+  });
   it("flags unchanged weights", () => expect(adjustmentPreview(cur, 10, 1, "22K").changed).toBe(false));
   it("blocks reviewing own request unless admin", () => {
     expect(canReview({ canApprove: true, isAdmin: false, userId: "u", requestedBy: "u", status: "pending" })).toBe(false);

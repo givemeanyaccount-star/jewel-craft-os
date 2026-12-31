@@ -40,4 +40,12 @@ describe("old-software import", () => {
     expect(ok.net_weight).toBe(19);
     expect(bad.errors.length).toBeGreaterThan(0);
   });
+  it("imports fine silver without reducing net weight and converts explicit per-tola making", () => {
+    const [row] = parseStockRows([{ name: "Silver bangle", metal: "silver", purity: "999", gross_weight: 102.5, stone_weight: 2.5, making_charge: 1166.38, making_type: "per_tola" }], ["999"]);
+    expect(row.errors).toEqual([]);
+    expect(row.net_weight).toBe(100);
+    expect(row.fine_weight).toBe(100);
+    expect(row.making_charge_type).toBe("per_gram");
+    expect(row.making_charge).toBe(100);
+  });
 });

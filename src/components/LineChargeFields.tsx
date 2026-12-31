@@ -1,5 +1,6 @@
 import { NumberField } from "@/components/ui/number-field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { MakingChargeFields } from "@/components/MakingChargeFields";
 
 /**
  * Inline wastage / making editors for a cart or quotation line.
@@ -9,12 +10,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
  * Values here only affect the document being prepared.
  */
 export function LineChargeFields({
-  wastageInput, wastageType, makingInput, makingType, onChange,
+  wastageInput, wastageType, makingInput, makingType, metal, onChange,
 }: {
   wastageInput: number;
   wastageType: string;
   makingInput: number;
   makingType: string;
+  metal?: string;
   onChange: (patch: {
     wastage_input?: number; wastage_type?: string;
     making_input?: number; making_type?: string;
@@ -39,18 +41,8 @@ export function LineChargeFields({
       </div>
       <div className="space-y-0.5">
         <div className="text-muted-foreground">Making</div>
-        <div className="flex gap-1">
-          <NumberField className="h-8 w-20 text-right" value={makingInput}
-            onChange={(v) => onChange({ making_input: v })} />
-          <Select value={makingType} onValueChange={(v) => onChange({ making_type: v })}>
-            <SelectTrigger className="h-8 w-[86px] text-[11px]"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="per_gram">/gram</SelectItem>
-              <SelectItem value="fixed">Fixed</SelectItem>
-              <SelectItem value="percentage">%</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        <MakingChargeFields compact metal={metal} value={makingInput} basis={makingType}
+          onChange={(value, basis) => onChange({ making_input: value, making_type: basis })} />
       </div>
     </>
   );

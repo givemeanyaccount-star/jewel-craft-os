@@ -4,6 +4,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { NumberField } from "@/components/ui/number-field";
+import { MakingChargeFields } from "@/components/MakingChargeFields";
 import { UnitNumberField } from "@/components/ui/unit-number-field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { X, ChevronDown, ChevronUp } from "lucide-react";
@@ -184,17 +185,8 @@ export function OrderLineFields({ line, patch, cats, karigars, onKarigarCreated,
       </div>
       <div>
         <Label>Making</Label>
-        <div className="flex gap-1">
-          <NumberField value={line.making_input} onChange={(v) => patch({ making_input: v })} className="text-right" />
-          <Select value={line.making_type} onValueChange={(v) => patch({ making_type: v })}>
-            <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="per_gram">/gram</SelectItem>
-              <SelectItem value="fixed">Fixed</SelectItem>
-              <SelectItem value="percentage">%</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        <MakingChargeFields metal={line.metal} value={line.making_input} basis={line.making_type}
+          onChange={(value, basis) => patch({ making_input: value, making_type: basis })} />
       </div>
       <div className={line.wastage_type === "weight" ? "sm:col-span-2" : undefined}>
         <Label>Wastage</Label>

@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MakingChargeFields } from "@/components/MakingChargeFields";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -291,7 +292,11 @@ function IssueDialog({ row, onOpenChange, onDone }: { row: ProductionRow | null;
             </div>
             <div><Label className="text-xs">Value</Label><Input type="number" step="0.001" value={wastageValue} onChange={(e) => setWastageValue(e.target.value)} /></div>
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          {row.metal === "silver" ? <div>
+            <Label className="text-xs">Making charge</Label>
+            <MakingChargeFields metal="silver" fixedBasis="flat" value={Number(makingRate) || 0} basis={makingType}
+              onChange={(value, basis) => { setMakingRate(value); setMakingType(basis); }} />
+          </div> : <div className="grid grid-cols-2 gap-2">
             <div>
               <Label className="text-xs">Making charge basis</Label>
               <Select value={makingType} onValueChange={setMakingType}>
@@ -304,7 +309,7 @@ function IssueDialog({ row, onOpenChange, onDone }: { row: ProductionRow | null;
               </Select>
             </div>
             <div><Label className="text-xs">Rate</Label><Input type="number" value={makingRate} onChange={(e) => setMakingRate(e.target.value)} /></div>
-          </div>
+          </div>}
 
           <div className="rounded border bg-muted/40 p-3 text-sm">
             <div className="flex justify-between"><span className="text-muted-foreground">Wastage allowance</span><span>{gms(allowance)}</span></div>
